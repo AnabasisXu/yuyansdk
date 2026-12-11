@@ -120,24 +120,35 @@ class FloatCandidateBar(context: Context?, attrs: AttributeSet?) : RelativeLayou
     fun showCandidates() {
         val candidates = DictDecoder.candidates
         val composing = DictDecoder.composingStrForDisplay
+        val targetVisibility = if (candidates.isEmpty()) GONE else VISIBLE
+        val sameCandidates = candidates == displayedCandidates
+        val sameComposing = composing == mComposingView.text.toString()
         val isAppend = DictDecoder.activeCandidateBar > 0 &&
             displayedCandidates.isNotEmpty() && candidates.size > displayedCandidates.size &&
-            composing == mComposingView.text.toString() &&
-            candidates.subList(0, displayedCandidates.size) == displayedCandidates
+            sameComposing && candidates.subList(0, displayedCandidates.size) == displayedCandidates
+        val targetFirstVisiblePosition = if (candidates.isEmpty()) 0 else {
+            DictDecoder.activeCandidateBar.coerceIn(0, candidates.lastIndex)
+        }
+        if (sameCandidates && sameComposing && visibility == targetVisibility &&
+            (isAppend || firstVisiblePosition == targetFirstVisiblePosition)) return
+
+        val previousCandidateCount = displayedCandidates.size
         displayedCandidates = candidates
-        mComposingView.text = composing
+        if (!sameComposing) mComposingView.text = composing
         if (!isAppend) {
             activeCandidatePosition = RecyclerView.NO_POSITION
-            firstVisiblePosition = if (candidates.isEmpty()) 0 else {
-                DictDecoder.activeCandidateBar.coerceIn(0, candidates.lastIndex)
-            }
+            firstVisiblePosition = targetFirstVisiblePosition
             pageStarts.clear()
             (mRVCandidates.layoutManager as? LinearLayoutManager)
                 ?.scrollToPositionWithOffset(firstVisiblePosition, 0)
         }
-        this.visibility = if (candidates.isEmpty()) GONE else VISIBLE
+        visibility = targetVisibility
         mCandidatesAdapter.updateCandidateState(firstVisiblePosition, activeCandidatePosition)
-        mCandidatesAdapter.notifyChanged()
+        if (isAppend) {
+            mCandidatesAdapter.notifyItemRangeInserted(previousCandidateCount, candidates.size - previousCandidateCount)
+        } else {
+            mCandidatesAdapter.notifyChanged()
+        }
     }
 
     private fun refreshVisibleCandidates() {

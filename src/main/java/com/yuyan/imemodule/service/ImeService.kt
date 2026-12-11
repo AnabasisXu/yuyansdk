@@ -7,7 +7,6 @@ import android.inputmethodservice.InputMethodService
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
-import android.util.Log
 import android.text.InputType
 import android.view.KeyCharacterMap
 import android.view.KeyEvent
@@ -36,7 +35,6 @@ import com.yuyan.imemodule.prefs.behavior.SkbMenuMode
 import com.yuyan.imemodule.singleton.EnvironmentSingleton
 import com.yuyan.imemodule.utils.KeyboardLoaderUtil
 import com.yuyan.imemodule.utils.StringUtils
-import com.yuyan.imemodule.utils.PerfProbe
 import com.yuyan.imemodule.utils.isDarkMode
 import com.yuyan.imemodule.view.preference.ManagedPreference
 import kotlinx.coroutines.CoroutineScope
@@ -95,11 +93,7 @@ class ImeService : InputMethodService() {
         override fun onInputDeviceChanged(deviceId: Int) {}
     }
     private val candidatesObserver = Observer<Any?> { _ ->
-        if (::mInputView.isInitialized) {
-            val t0 = System.nanoTime()
-            mInputView.onCandidateChanged()
-            PerfProbe.ui((System.nanoTime() - t0) / 1_000_000)
-        }
+        if (::mInputView.isInitialized) mInputView.onCandidateChanged()
     }
 
     override fun onCreate() {
@@ -211,7 +205,6 @@ class ImeService : InputMethodService() {
         if (!::mInputView.isInitialized) return super.onKeyDown(keyCode, event)
         if (!mInputView.isKeyEventForIme(keyCode, event)) return false
         val shiftKey = keyCode == KeyEvent.KEYCODE_SHIFT_LEFT || keyCode == KeyEvent.KEYCODE_SHIFT_RIGHT
-        if (shiftKey) Log.d("metroInput-perf", "shift keydown code=$keyCode repeat=${event.repeatCount}")
         if (event.repeatCount != 0 || ((event.isShiftPressed || event.isAltPressed || event.isMetaPressed) && !shiftKey)) return super.onKeyDown(keyCode, event)
         if (event.isCtrlPressed && keyCode != KeyEvent.KEYCODE_SPACE) return super.onKeyDown(keyCode, event)
         return mInputView.processKeyDown(keyCode, event) || super.onKeyDown(keyCode, event)

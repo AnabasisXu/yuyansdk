@@ -60,7 +60,6 @@ import com.yuyan.imemodule.singleton.EnvironmentSingleton
 import com.yuyan.imemodule.utils.InputMethodUtil
 import com.yuyan.imemodule.utils.KeyboardLoaderUtil
 import com.yuyan.imemodule.utils.CnPunctuation
-import com.yuyan.imemodule.utils.PerfProbe
 import com.yuyan.imemodule.view.CandidatesBar
 import com.yuyan.imemodule.view.FullDisplayKeyboardBar
 import com.yuyan.imemodule.view.PcKeyBar
@@ -731,7 +730,6 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
         if (DictDecoder.isCandidatesEmpty && appPrefs.input.chinesePrediction.getValue() && InputModeSwitcher.isChinese && !textTarget.isLocalEditor) {
             service.requestTextBeforeCursor(10) { runAssociation(it) }
         }
-        PerfProbe.report(context)
     }
 
     private fun updateCandidate() {

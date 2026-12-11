@@ -34,7 +34,6 @@ import com.yuyan.imemodule.service.UserDictCandidateDeleter
 import com.yuyan.imemodule.singleton.EnvironmentSingleton.Companion.instance
 import com.yuyan.imemodule.utils.StringUtils
 import com.yuyan.imemodule.utils.CnPunctuation
-import com.yuyan.imemodule.utils.PerfProbe
 import splitties.dimensions.dp
 import splitties.views.bottomPadding
 import splitties.views.leftPadding
@@ -174,9 +173,6 @@ class CandidateView(context: Context, private val service: ImeService) : IKeyboa
             in KeyEvent.KEYCODE_NUMPAD_0..KeyEvent.KEYCODE_NUMPAD_9 -> return composing
         }
         if (keyCode == KeyEvent.KEYCODE_SHIFT_LEFT || keyCode == KeyEvent.KEYCODE_SHIFT_RIGHT) {
-            if (keyCode == KeyEvent.KEYCODE_SHIFT_RIGHT && PerfProbe.ENABLED) {
-                Toast.makeText(context, "诊断:右Shift已到IME", Toast.LENGTH_SHORT).show()
-            }
             return true
         }
         // 可打印键统一在 keyup 处理，避免应用收到 keydown 后又补发一次
@@ -339,7 +335,6 @@ class CandidateView(context: Context, private val service: ImeService) : IKeyboa
             commitDecInfoText(choice)
             resetToIdleState()
         }
-        PerfProbe.report(context)
     }
 
     private fun updateCandidate() {
