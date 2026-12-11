@@ -26,6 +26,12 @@
             android:id="@+id/action_settingsFragment_to_keyboardSettingFragment"
             app:destination="@id/keyboardSettingFragment" />
         <action
+            android:id="@+id/action_settingsFragment_to_pcKeyBarFragment"
+            app:destination="@id/pcKeyBarFragment" />
+        <action
+            android:id="@+id/action_settingsFragment_to_skbMenuSettingFragment"
+            app:destination="@id/skbMenuSettingFragment" />
+        <action
             android:id="@+id/action_settingsFragment_to_clipboardSettingsFragment"
             app:destination="@id/clipboardSettingsFragment" />
         <action
@@ -91,6 +97,14 @@
         android:id="@+id/keyboardSettingFragment"
         android:name="com.yuyan.imemodule.ui.fragment.KeyboardSettingFragment"
         android:label="@string/setting_ime_keyboard" />
+    <fragment
+        android:id="@+id/pcKeyBarFragment"
+        android:name="com.yuyan.imemodule.ui.fragment.PcKeyBarFragment"
+        android:label="@string/pc_modifier_row" />
+    <fragment
+        android:id="@+id/skbMenuSettingFragment"
+        android:name="com.yuyan.imemodule.ui.fragment.SkbMenuSettingFragment"
+        android:label="@string/skb_menu_manage" />
     <fragment
         android:id="@+id/fullDisplayKeyboardFragment"
         android:name="com.yuyan.imemodule.ui.fragment.FullDisplayKeyboardFragment"

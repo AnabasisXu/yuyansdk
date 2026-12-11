@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<resources>
+    <string name="ime_yuyan_name">地铁输入法</string>
+    <string name="ime_yuyan_name_debug">地铁输入法（测试）</string>
+</resources>

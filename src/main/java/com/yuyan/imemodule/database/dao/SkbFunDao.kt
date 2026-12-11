@@ -22,6 +22,12 @@ interface SkbFunDao : BaseDao<SkbFun> {
     @Query("delete from skbfun where name = :name and isKeep = 1")
     fun deleteBarMenu(name: String)
 
+    @Query("delete from skbfun where name = :name and isKeep = 0")
+    fun deleteSettingMenu(name: String)
+
+    @Query("select ifnull(max(position), -1) from skbfun where isKeep = 0")
+    fun getMaxSettingMenuPosition(): Int
+
     @Query("delete from skbfun")
     fun deleteAll()
 }

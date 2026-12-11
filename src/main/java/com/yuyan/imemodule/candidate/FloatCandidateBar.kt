@@ -39,6 +39,8 @@ class FloatCandidateBar(context: Context?, attrs: AttributeSet?) : RelativeLayou
     private var activeCandidatePosition = RecyclerView.NO_POSITION
     private var firstVisiblePosition = 0
     private var displayedCandidates = DictDecoder.candidates
+    private var mKeyboardButton: TextView? = null
+    var onKeyboardClick: (() -> Unit)? = null
 
     fun initialize(cvListener: CandidateViewListener) {
         mCvListener = cvListener
@@ -99,6 +101,15 @@ class FloatCandidateBar(context: Context?, attrs: AttributeSet?) : RelativeLayou
         mComposingView.layoutParams = LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, instance.heightForcomposing)
         candidatesData.layoutParams = LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, candidatesHeight)
         candidatesData.addView(mRVCandidates, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, candidatesHeight, 1f))
+        val keyboardButton = mKeyboardButton ?: TextView(context).apply {
+            text = "⌨"
+            gravity = Gravity.CENTER
+            setTextSize(TypedValue.COMPLEX_UNIT_DIP, 20f)
+            setTextColor(ThemeManager.activeTheme.keyTextColor)
+            setOnClickListener { onKeyboardClick?.invoke() }
+        }.also { mKeyboardButton = it }
+        candidatesData.removeView(keyboardButton)
+        candidatesData.addView(keyboardButton, LinearLayout.LayoutParams(dp(46), candidatesHeight))
         mComposingView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, instance.composingTextSize)
         mCandidatesAdapter.notifyChanged()
     }
@@ -177,32 +188,47 @@ class FloatCandidateBar(context: Context?, attrs: AttributeSet?) : RelativeLayou
 
     private val pageStarts = ArrayDeque<Int>()   // 每页起点的历史记录
     /**
-     * 翻页功能
+     * 翻页功能：方向键、PageUp/PageDown、-/=、小键盘 -/+ 都映射到上一页/下一页
      */
     fun pageChange(keyCode: Int) {
         if (DictDecoder.isCandidatesEmpty) return
         val lm = mRVCandidates.layoutManager as? LinearLayoutManager ?: return
-        val target = when (keyCode) {
-            KeyEvent.KEYCODE_DPAD_DOWN -> {
-                val first = lm.findFirstVisibleItemPosition()
-                if (first == RecyclerView.NO_POSITION) return
-                val last = lm.findLastCompletelyVisibleItemPosition().let {
-                    if (it == RecyclerView.NO_POSITION) first else it
-                }
-                val next = last + 1
-                if (next >= mCandidatesAdapter.itemCount) return
-                pageStarts.addLast(first)
-                next
-            }
-            KeyEvent.KEYCODE_DPAD_UP -> {
-                if (pageStarts.isEmpty()) return
-                pageStarts.removeLast()
-            }
+        val isNextPage = when (keyCode) {
+            KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_PAGE_DOWN,
+            KeyEvent.KEYCODE_EQUALS, KeyEvent.KEYCODE_NUMPAD_ADD -> true
+            KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_PAGE_UP,
+            KeyEvent.KEYCODE_MINUS, KeyEvent.KEYCODE_NUMPAD_SUBTRACT -> false
             else -> return
         }
-        firstVisiblePosition = target
-        selectCandidate(target)
-        lm.scrollToPositionWithOffset(target, 0)
+        if (!isNextPage) {
+            if (pageStarts.isEmpty()) return
+            firstVisiblePosition = pageStarts.removeLast()
+            selectCandidate(firstVisiblePosition)
+            lm.scrollToPositionWithOffset(firstVisiblePosition, 0)
+            return
+        }
+        val first = lm.findFirstVisibleItemPosition()
+        if (first == RecyclerView.NO_POSITION) return
+        val last = lm.findLastCompletelyVisibleItemPosition().let {
+            if (it == RecyclerView.NO_POSITION) first else it
+        }
+        val next = last + 1
+        if (next >= mCandidatesAdapter.itemCount) {
+            // 当前页最后一项已经在屏上，向 Rime 追加下一页后再跳
+            if (DictDecoder.nextPageCandidates == 0) return
+            DictDecoder.activeCandidateBar = next
+            pageStarts.addLast(first)
+            mRVCandidates.post {
+                firstVisiblePosition = next
+                selectCandidate(next)
+                lm.scrollToPositionWithOffset(next, 0)
+            }
+            return
+        }
+        pageStarts.addLast(first)
+        firstVisiblePosition = next
+        selectCandidate(next)
+        lm.scrollToPositionWithOffset(next, 0)
     }
 
     /**
@@ -222,6 +248,7 @@ class FloatCandidateBar(context: Context?, attrs: AttributeSet?) : RelativeLayou
     fun updateTheme(textColor: Int) {
         initCandidateView()
         mComposingView.setTextColor(textColor)
+        mKeyboardButton?.setTextColor(textColor)
         val drawable = GradientDrawable()
         drawable.setShape(GradientDrawable.RECTANGLE)
         drawable.setColor(ThemeManager.activeTheme.keyboardColor)

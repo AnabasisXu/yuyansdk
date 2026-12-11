@@ -49,6 +49,9 @@ object AppUtil {
     fun launchSettingsToKeyboard(context: Context) =
         launchMainToDest(context, R.id.keyboardFeedbackFragment)
 
+    fun launchSettingsToPcKeyBar(context: Context) =
+        launchMainToDest(context, R.id.pcKeyBarFragment)
+
     fun launchSettingsToPrefix(context: Context, arguments: Bundle? = null) =
         launchMainToDest(context, R.id.sidebarSymbolFragment, arguments)
 

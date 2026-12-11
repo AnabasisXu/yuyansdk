@@ -23,7 +23,10 @@ interface ClipboardDao : BaseDao<Clipboard> {
     @Query("SELECT COUNT(*) FROM clipboard")
     fun getCount(): Int
 
-    @Query("DELETE FROM clipboard WHERE content IN ( SELECT content FROM clipboard ORDER BY time ASC LIMIT :overflow)")
+    @Query("SELECT COUNT(*) FROM clipboard WHERE isKeep = 0")
+    fun getNonPinnedCount(): Int
+
+    @Query("DELETE FROM clipboard WHERE isKeep = 0 AND content IN ( SELECT content FROM clipboard WHERE isKeep = 0 ORDER BY time ASC LIMIT :overflow)")
     fun deleteOldest(overflow: Int)
 
     @Query("DELETE FROM clipboard WHERE isKeep = 0")

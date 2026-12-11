@@ -71,7 +71,7 @@ class OtherSettingsFragment: ManagedPreferenceFragment(AppPrefs.getInstance().ot
                 lifecycleScope.withLoadingDialog(ctx) {
                     withContext(NonCancellable + Dispatchers.IO) {
                         val name = cr.queryFileName(uri) ?: return@withContext
-                        if (!name.endsWith(".zip")) {
+                        if (!name.endsWith(".json") && !name.endsWith(".zip")) {
                             ctx.importErrorDialog(R.string.exception_user_data_filename, name)
                             return@withContext
                         }
@@ -93,7 +93,7 @@ class OtherSettingsFragment: ManagedPreferenceFragment(AppPrefs.getInstance().ot
                 }
             }
         exportLauncher =
-            registerForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
+            registerForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
                 if (uri == null) return@registerForActivityResult
                 val ctx = requireContext()
                 lifecycleScope.withLoadingDialog(requireContext()) {
@@ -114,7 +114,7 @@ class OtherSettingsFragment: ManagedPreferenceFragment(AppPrefs.getInstance().ot
         screen.addPreference(R.string.export_user_data) {
             lifecycleScope.launch {
                 exportTimestamp = System.currentTimeMillis()
-                exportLauncher.launch("yuyanIme_${TimeUtils.iso8601UTCDateTime(exportTimestamp)}.zip")
+                exportLauncher.launch("yuyanIme_${TimeUtils.iso8601UTCDateTime(exportTimestamp)}.json")
             }
         }
         screen.addPreference(R.string.import_user_data) {
@@ -123,7 +123,7 @@ class OtherSettingsFragment: ManagedPreferenceFragment(AppPrefs.getInstance().ot
                 .setTitle(R.string.import_user_data)
                 .setMessage(R.string.confirm_import_user_data)
                 .setPositiveButton(android.R.string.ok) { _, _ ->
-                    importLauncher.launch("application/zip")
+                    importLauncher.launch("*/*")
                 }
                 .setNegativeButton(android.R.string.cancel, null)
                 .show()

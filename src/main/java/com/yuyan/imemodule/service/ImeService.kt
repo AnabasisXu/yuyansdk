@@ -1,8 +1,13 @@
 package com.yuyan.imemodule.service
 
+import android.content.Context
 import android.content.res.Configuration
+import android.hardware.input.InputManager
 import android.inputmethodservice.InputMethodService
+import android.os.Handler
+import android.os.Looper
 import android.os.SystemClock
+import android.util.Log
 import android.text.InputType
 import android.view.KeyCharacterMap
 import android.view.KeyEvent
@@ -12,6 +17,7 @@ import android.view.Window
 import android.view.inputmethod.CursorAnchorInfo
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputConnection
+import android.view.inputmethod.InputMethodManager
 import androidx.lifecycle.Observer
 import com.yuyan.imemodule.callback.IKeyboardView
 import com.yuyan.imemodule.candidate.CandidateView
@@ -30,6 +36,7 @@ import com.yuyan.imemodule.prefs.behavior.SkbMenuMode
 import com.yuyan.imemodule.singleton.EnvironmentSingleton
 import com.yuyan.imemodule.utils.KeyboardLoaderUtil
 import com.yuyan.imemodule.utils.StringUtils
+import com.yuyan.imemodule.utils.PerfProbe
 import com.yuyan.imemodule.utils.isDarkMode
 import com.yuyan.imemodule.view.preference.ManagedPreference
 import kotlinx.coroutines.CoroutineScope
@@ -44,7 +51,11 @@ import androidx.core.view.isGone
  */
 class ImeService : InputMethodService() {
     private var isHardwareKeyboard = false
+    private var forceSoftKeyboard = false
     private var showVirtualKeyboardOnPhysicalKeyboard = false
+    private var externalKeyboardSimplify = true
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private val hardwareRefreshRunnable = Runnable { refreshHardwareKeyboardState() }
     private lateinit var candidateView: CandidateView
     private lateinit var inputView: InputView
     private lateinit var mInputView: IKeyboardView
@@ -74,16 +85,32 @@ class ImeService : InputMethodService() {
         applyFloatingWindowLayout()
         KeyboardManager.instance.switchKeyboard()
     }
+    private val externalKeyboardSimplifyListener = ManagedPreference.OnChangeListener<Boolean> { _, value ->
+        externalKeyboardSimplify = value
+        refreshHardwareKeyboardState(force = true)
+    }
+    private val inputDeviceListener = object : InputManager.InputDeviceListener {
+        override fun onInputDeviceAdded(deviceId: Int) = scheduleHardwareRefresh()
+        override fun onInputDeviceRemoved(deviceId: Int) = scheduleHardwareRefresh()
+        override fun onInputDeviceChanged(deviceId: Int) {}
+    }
     private val candidatesObserver = Observer<Any?> { _ ->
-        if (::mInputView.isInitialized) mInputView.onCandidateChanged()
+        if (::mInputView.isInitialized) {
+            val t0 = System.nanoTime()
+            mInputView.onCandidateChanged()
+            PerfProbe.ui((System.nanoTime() - t0) / 1_000_000)
+        }
     }
 
     override fun onCreate() {
         super.onCreate()
         showVirtualKeyboardOnPhysicalKeyboard = getInstance().keyboardSetting.showVirtualKeyboardOnPhysicalKeyboard.getValue()
+        externalKeyboardSimplify = getInstance().keyboardSetting.externalKeyboardSimplify.getValue()
         addOnChangedListener(onThemeChangeListener)
         ClipboardHelper.onClipCopied = onClipCopiedListener
         getInstance().keyboardSetting.showVirtualKeyboardOnPhysicalKeyboard.registerOnChangeListener(showVirtualKeyboardOnPhysicalKeyboardListener)
+        getInstance().keyboardSetting.externalKeyboardSimplify.registerOnChangeListener(externalKeyboardSimplifyListener)
+        (getSystemService(Context.INPUT_SERVICE) as? InputManager)?.registerInputDeviceListener(inputDeviceListener, mainHandler)
         if (!::inputView.isInitialized) inputView = InputView(baseContext, this)
         if (!::candidateView.isInitialized) candidateView = CandidateView(baseContext, this)
         handleHardwareKeyboard()
@@ -107,7 +134,7 @@ class ImeService : InputMethodService() {
 
     override fun onEvaluateInputViewShown(): Boolean {
         super.onEvaluateInputViewShown()
-        return if (showVirtualKeyboardOnPhysicalKeyboard) true else !isHardwareKeyboard
+        return forceSoftKeyboard || !isHardwareKeyboard
     }
 
     /**
@@ -115,7 +142,7 @@ class ImeService : InputMethodService() {
      * 并在为 false 时把窗口按“只显示候选栏”配置。
      */
     override fun onShowInputRequested(flags: Int, configChange: Boolean): Boolean {
-        if (!isHardwareKeyboard || showVirtualKeyboardOnPhysicalKeyboard) return true
+        if (forceSoftKeyboard || !isHardwareKeyboard) return true
         return super.onShowInputRequested(flags, configChange)
     }
 
@@ -153,6 +180,9 @@ class ImeService : InputMethodService() {
         textCache.onFinishInput()
         DictDecoder.candidatesLiveData.removeObserver(candidatesObserver)
         getInstance().keyboardSetting.showVirtualKeyboardOnPhysicalKeyboard.unregisterOnChangeListener(showVirtualKeyboardOnPhysicalKeyboardListener)
+        getInstance().keyboardSetting.externalKeyboardSimplify.unregisterOnChangeListener(externalKeyboardSimplifyListener)
+        (getSystemService(Context.INPUT_SERVICE) as? InputManager)?.unregisterInputDeviceListener(inputDeviceListener)
+        mainHandler.removeCallbacks(hardwareRefreshRunnable)
         removeOnChangedListener(onThemeChangeListener)
         ClipboardHelper.onClipCopied = null
     }
@@ -180,7 +210,9 @@ class ImeService : InputMethodService() {
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
         if (!::mInputView.isInitialized) return super.onKeyDown(keyCode, event)
         if (!mInputView.isKeyEventForIme(keyCode, event)) return false
-        if (event.repeatCount != 0 || event.isShiftPressed || event.isMetaPressed) return super.onKeyDown(keyCode, event)
+        val shiftKey = keyCode == KeyEvent.KEYCODE_SHIFT_LEFT || keyCode == KeyEvent.KEYCODE_SHIFT_RIGHT
+        if (shiftKey) Log.d("metroInput-perf", "shift keydown code=$keyCode repeat=${event.repeatCount}")
+        if (event.repeatCount != 0 || ((event.isShiftPressed || event.isAltPressed || event.isMetaPressed) && !shiftKey)) return super.onKeyDown(keyCode, event)
         if (event.isCtrlPressed && keyCode != KeyEvent.KEYCODE_SPACE) return super.onKeyDown(keyCode, event)
         return mInputView.processKeyDown(keyCode, event) || super.onKeyDown(keyCode, event)
     }
@@ -188,7 +220,8 @@ class ImeService : InputMethodService() {
     override fun onKeyUp(keyCode: Int, event: KeyEvent): Boolean {
         if (!::mInputView.isInitialized) return super.onKeyUp(keyCode, event)
         if (!mInputView.isKeyEventForIme(keyCode, event)) return false
-        if (event.repeatCount != 0 || event.isShiftPressed || event.isMetaPressed) return super.onKeyUp(keyCode, event)
+        val shiftKey = keyCode == KeyEvent.KEYCODE_SHIFT_LEFT || keyCode == KeyEvent.KEYCODE_SHIFT_RIGHT
+        if (event.repeatCount != 0 || ((event.isShiftPressed || event.isAltPressed || event.isMetaPressed) && !shiftKey)) return super.onKeyUp(keyCode, event)
         if (event.isCtrlPressed && keyCode != KeyEvent.KEYCODE_SPACE) return super.onKeyUp(keyCode, event)
         return mInputView.processKeyUp(event) || super.onKeyUp(keyCode, event)
     }
@@ -483,12 +516,68 @@ class ImeService : InputMethodService() {
     }
 
     fun handleHardwareKeyboard(newConfig: Configuration? = null): Boolean {
-        val hardwareKeyboard = if (showVirtualKeyboardOnPhysicalKeyboard) false
-            else if (newConfig != null) (newConfig.keyboard != Configuration.KEYBOARD_NOKEYS)
-            else resources.configuration.keyboard != Configuration.KEYBOARD_NOKEYS
-        isHardwareKeyboard = hardwareKeyboard
+        val keyboard = (newConfig ?: resources.configuration).keyboard
+        val externalKeyboard = keyboard != Configuration.KEYBOARD_NOKEYS
+        isHardwareKeyboard = when {
+            // 用户点了悬浮条上的键盘按钮，临时回到软键盘模式
+            forceSoftKeyboard -> false
+            // 精简模式只压高度、隐藏 PC 键栏，是否显示软键盘仍由用户开关决定
+            showVirtualKeyboardOnPhysicalKeyboard -> false
+            else -> externalKeyboard
+        }
+        EnvironmentSingleton.instance.externalKeyboardConnected = externalKeyboard
+        applyExternalKeyboardLayout(externalKeyboard && externalKeyboardSimplify)
         syncActiveView()
-        return hardwareKeyboard
+        return isHardwareKeyboard
+    }
+
+    /** 外接键盘精简布局：隐藏 PC 键栏，键盘高度临时压到 0.20，断开即恢复 */
+    private fun applyExternalKeyboardLayout(active: Boolean) {
+        val env = EnvironmentSingleton.instance
+        val heightOverride = if (active && !forceSoftKeyboard) EXTERNAL_KEYBOARD_HEIGHT_RATIO else null
+        if (env.externalKeyboardSimplify == active && env.keyboardHeightRatioOverride == heightOverride) return
+        env.externalKeyboardSimplify = active
+        env.keyboardHeightRatioOverride = heightOverride
+        env.initData(baseContext)
+        if (!::inputView.isInitialized) return
+        inputView.applyExternalKeyboardLayout()
+        KeyboardLoaderUtil.instance.clearKeyboardMap()
+        KeyboardManager.instance.clearKeyboard()
+        KeyboardManager.instance.switchKeyboard()
+    }
+
+    /** 悬浮候选条上的键盘按钮：临时弹出软键盘，使用用户原来的高度 */
+    fun showSoftKeyboardFromHardware() {
+        forceSoftKeyboard = true
+        handleHardwareKeyboard()
+        updateCandidatesViewShown(false)
+        updateInputViewShown()
+        requestShowSelf(InputMethodManager.SHOW_IMPLICIT)
+        KeyboardManager.instance.switchKeyboard()
+    }
+
+    override fun onFinishInputView(finishingInput: Boolean) {
+        super.onFinishInputView(finishingInput)
+        if (forceSoftKeyboard) {
+            forceSoftKeyboard = false
+            refreshHardwareKeyboardState(force = true)
+        }
+    }
+
+    private fun scheduleHardwareRefresh() {
+        mainHandler.removeCallbacks(hardwareRefreshRunnable)
+        // 系统 Configuration 的更新可能晚于输入设备回调，隔一段时间再确认一次
+        mainHandler.postDelayed(hardwareRefreshRunnable, 300)
+        mainHandler.postDelayed(hardwareRefreshRunnable, 1200)
+    }
+
+    private fun refreshHardwareKeyboardState(force: Boolean = false) {
+        val wasHardwareKeyboard = isHardwareKeyboard
+        handleHardwareKeyboard()
+        if (!force && wasHardwareKeyboard == isHardwareKeyboard) return
+        updateCandidatesViewShown(isHardwareKeyboard)
+        updateInputViewShown()
+        applyFloatingWindowLayout()
     }
 
     private fun syncActiveView() {
@@ -499,5 +588,10 @@ class ImeService : InputMethodService() {
 
     fun updateCandidatesViewShown(shown: Boolean) {
         setCandidatesViewShown(shown)
+    }
+
+    private companion object {
+        /** 外接键盘精简模式下软键盘的临时高度比例 */
+        const val EXTERNAL_KEYBOARD_HEIGHT_RATIO = 0.20f
     }
 }

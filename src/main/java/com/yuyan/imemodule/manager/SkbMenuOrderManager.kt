@@ -35,6 +35,25 @@ object SkbMenuOrderManager {
 
     fun isInBarMenu(skbMenuMode: SkbMenuMode): Boolean = barMenus().any { it.skbMenuMode == skbMenuMode }
 
+    /** 工具启动栏（isKeep=0）里是否已有该条目。 */
+    fun isInSettingMenu(skbMenuMode: SkbMenuMode): Boolean =
+        DataBaseKT.instance.skbFunDao().getAllMenu().any { it.name == skbMenuMode.name }
+
+    fun addSettingMenu(skbMenuMode: SkbMenuMode): Boolean {
+        if (menuSkbFunsPreset[skbMenuMode] == null) return false
+        val dao = DataBaseKT.instance.skbFunDao()
+        if (dao.getAllMenu().any { it.name == skbMenuMode.name }) return false
+        dao.insert(SkbFun(name = skbMenuMode.name, isKeep = SETTING_MENU, position = dao.getMaxSettingMenuPosition() + 1))
+        return true
+    }
+
+    fun removeSettingMenu(skbMenuMode: SkbMenuMode): Boolean {
+        val dao = DataBaseKT.instance.skbFunDao()
+        if (dao.getAllMenu().none { it.name == skbMenuMode.name }) return false
+        dao.deleteSettingMenu(skbMenuMode.name)
+        return true
+    }
+
     fun addBarMenu(skbMenuMode: SkbMenuMode): Boolean {
         val item = menuSkbFunsPreset[skbMenuMode] ?: return false
         val menus = barMenus()

@@ -35,7 +35,23 @@ enum class SkbMenuMode {
     Emojicon,
     Emoticon,
     LockClipBoard,
-    TextEdit;
+    TextEdit,
+    PcKeyBar,
+    PcKeyBarSettings,
+    ChinesePrediction,
+    ChinesePredictionDate,
+    CnEnInput,
+    EnglishCell,
+    AutoSpace,
+    SymbolPair,
+    KeyBalloon,
+    Lx17Prefix,
+    DoublePinyinFull,
+    SpaceCursor,
+    PhysicalKeyboard,
+    HideIcon,
+    ClipboardRecord,
+    ClipboardHint;
 
     companion object : ManagedPreference.StringLikeCodec<SkbMenuMode> {
         override fun decode(raw: String): SkbMenuMode =

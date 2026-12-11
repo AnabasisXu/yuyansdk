@@ -25,12 +25,18 @@
             android:id="@+id/candidates_bar"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"/>
+        <!--键盘上方的 PC 键栏，可横向滚动-->
+        <com.yuyan.imemodule.view.PcKeyBar
+            android:id="@+id/pc_key_bar"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_below="@+id/candidates_bar"/>
         <!--除顶部外的下面其他容器视图，当标点符号视图显示时会遮挡住此视图-->
         <com.yuyan.imemodule.keyboard.container.InputViewParent
             android:id="@+id/skb_input_keyboard_view"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_below="@+id/candidates_bar">
+            android:layout_below="@+id/pc_key_bar">
         </com.yuyan.imemodule.keyboard.container.InputViewParent>
     </RelativeLayout>
     <include

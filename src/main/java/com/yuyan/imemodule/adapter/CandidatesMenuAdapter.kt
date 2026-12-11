@@ -145,6 +145,21 @@ class CandidatesMenuAdapter(context: Context?) : RecyclerView.Adapter<Candidates
             SkbMenuMode.OneHanded -> AppPrefs.getInstance().keyboardSetting.oneHandedModSwitch.getValue()
             SkbMenuMode.FlowerTypeface -> CustomConstant.flowerTypeface != FlowerTypefaceMode.Disabled
             SkbMenuMode.FloatKeyboard -> EnvironmentSingleton.instance.keyboardModeFloat
+            SkbMenuMode.PcKeyBar -> AppPrefs.getInstance().keyboardSetting.pcModifierRow.getValue()
+            SkbMenuMode.ChinesePrediction -> AppPrefs.getInstance().input.chinesePrediction.getValue()
+            SkbMenuMode.ChinesePredictionDate -> AppPrefs.getInstance().input.chinesePredictionDate.getValue()
+            SkbMenuMode.CnEnInput -> AppPrefs.getInstance().input.cnEnInput.getValue()
+            SkbMenuMode.EnglishCell -> AppPrefs.getInstance().input.abcSearchEnglishCell.getValue()
+            SkbMenuMode.AutoSpace -> AppPrefs.getInstance().input.abcSpaceAuto.getValue()
+            SkbMenuMode.SymbolPair -> AppPrefs.getInstance().input.symbolPairInput.getValue()
+            SkbMenuMode.KeyBalloon -> AppPrefs.getInstance().keyboardSetting.keyboardBalloonShow.getValue()
+            SkbMenuMode.Lx17Prefix -> AppPrefs.getInstance().keyboardSetting.lx17WithLeftPrefix.getValue()
+            SkbMenuMode.DoublePinyinFull -> AppPrefs.getInstance().keyboardSetting.keyboardDoubleInputKey.getValue()
+            SkbMenuMode.SpaceCursor -> AppPrefs.getInstance().keyboardSetting.spaceSwipeMoveCursor.getValue()
+            SkbMenuMode.PhysicalKeyboard -> AppPrefs.getInstance().keyboardSetting.showVirtualKeyboardOnPhysicalKeyboard.getValue()
+            SkbMenuMode.HideIcon -> AppPrefs.getInstance().other.imeHideIcon.getValue()
+            SkbMenuMode.ClipboardRecord -> AppPrefs.getInstance().clipboard.clipboardListening.getValue()
+            SkbMenuMode.ClipboardHint -> AppPrefs.getInstance().clipboard.clipboardSuggestion.getValue()
             SkbMenuMode.ClipBoard -> (KeyboardManager.instance.currentContainer as? ClipBoardContainer)?.getMenuMode() == SkbMenuMode.ClipBoard
             SkbMenuMode.Phrases -> (KeyboardManager.instance.currentContainer as? ClipBoardContainer)?.getMenuMode() == SkbMenuMode.Phrases
             SkbMenuMode.Emojicon -> (KeyboardManager.instance.currentContainer as? SymbolContainer)?.getMenuMode() == SymbolMode.Emojicon

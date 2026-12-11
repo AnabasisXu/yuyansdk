@@ -22,6 +22,11 @@ class CandidatesBarAdapter(context: Context?) :
     private var mOnItemClickListener: OnRecyclerItemClickListener? = null
     private var mOnItemLongClickListener: OnRecyclerItemClickListener? = null
     private var mActiveCandNo:Int = 0
+    private var windowStart = 0
+
+    fun setWindowStart(start: Int) {
+        windowStart = start
+    }
     fun setOnItemClickLitener(mOnItemClickLitener: OnRecyclerItemClickListener?) {
         mOnItemClickListener = mOnItemClickLitener
     }
@@ -42,7 +47,15 @@ class CandidatesBarAdapter(context: Context?) :
 
     override fun onBindViewHolder(holder: SymbolHolder, position: Int) {
         if(DictDecoder.isCandidatesEmpty) return
-        holder.textView.text = DictDecoder.candidates[position].text
+        val text = DictDecoder.candidates[position].text
+        holder.textView.text = if (instance.externalKeyboardConnected) {
+            val visibleNo = position - windowStart + 1
+            when {
+                visibleNo == 10 -> "0. $text"
+                visibleNo in 1..9 -> "$visibleNo. $text"
+                else -> text
+            }
+        } else text
         holder.textView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, instance.candidateTextSize)
         holder.textView.setTextColor(if(mActiveCandNo-1 == position) activeTheme.accentKeyBackgroundColor else activeTheme.keyTextColor)
         if (mOnItemClickListener != null) {

@@ -28,6 +28,17 @@ class Launcher {
 
     private fun currentInit() {
         AppPrefs.init(PreferenceManager.getDefaultSharedPreferences(context))
+        if (!AppPrefs.getInstance().internal.pcKeyBarEnabledOnce.getValue()) {
+            AppPrefs.getInstance().keyboardSetting.pcModifierRow.setValue(true)
+            AppPrefs.getInstance().internal.pcKeyBarEnabledOnce.setValue(true)
+        }
+        if (!AppPrefs.getInstance().internal.predictionOffOnce.getValue()) {
+            val input = AppPrefs.getInstance().input
+            input.chinesePrediction.setValue(false)
+            input.chinesePredictionDate.setValue(false)
+            input.abcSearchEnglishCell.setValue(false)
+            AppPrefs.getInstance().internal.predictionOffOnce.setValue(true)
+        }
         ThemeManager.init(context.resources.configuration)
         DataBaseKT.instance.sideSymbolDao().getAllSideSymbolPinyin()  //操作一次查询，提前创建数据库，避免使用时才创建数据库
         ClipboardHelper.init()

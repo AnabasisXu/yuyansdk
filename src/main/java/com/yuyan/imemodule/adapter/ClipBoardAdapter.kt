@@ -33,6 +33,7 @@ class ClipBoardAdapter(context: Context, datas: MutableList<Clipboard>) :
     private val mContext: Context
     private var textColor: Int
     private var clipboardLayoutCompact: ClipboardLayoutMode
+    var onItemLongClick: ((Int) -> Unit)? = null
 
     init {
         val theme = activeTheme
@@ -66,7 +67,7 @@ class ClipBoardAdapter(context: Context, datas: MutableList<Clipboard>) :
         }
         val viewContext = EmojiTextView(mContext).apply {
             id = R.id.clipboard_adapter_content
-            maxLines = 3
+            maxLines = 2
             ellipsize = TextUtils.TruncateAt.END
             gravity = Gravity.CENTER
             layoutParams = RelativeLayout.LayoutParams(RelativeLayout.LayoutParams.MATCH_PARENT, RelativeLayout.LayoutParams.WRAP_CONTENT).apply {
@@ -91,6 +92,11 @@ class ClipBoardAdapter(context: Context, datas: MutableList<Clipboard>) :
         val data = mDatas[position]
         holder.textView.text = data.content.replace("\n", "\\n")
         holder.ivTopTips.visibility = if(data.isKeep == 1)View.VISIBLE else View.GONE
+        holder.itemView.setOnLongClickListener {
+            val pos = holder.bindingAdapterPosition
+            if (pos != RecyclerView.NO_POSITION) onItemLongClick?.invoke(pos)
+            true
+        }
     }
 
     override fun getItemCount(): Int {

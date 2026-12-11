@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <resources>
-    <string name="ime_yuyan_name">语燕输入法</string>
-    <string name="ime_yuyan_name_debug">语燕输入法</string>
+    <string name="ime_yuyan_name">metroInput</string>
+    <string name="ime_yuyan_name_debug">metroInput（测试）</string>
     <!--设置页面-->
     <string name="setting_ime_sdk">输入法设置</string>
     <string name="setting_ime_input">输入设置</string>
@@ -29,9 +29,11 @@
     <string name="keyboard_font_size">键盘字体大小</string>
     <string name="change_keyboard">切换键盘</string>
     <string name="chinese_input_setting">中文输入</string>
-    <string name="search_english_cell">英文单词补全</string>
+    <string name="search_english_cell">英文补全提示</string>
+    <string name="search_english_cell_summary">关闭后英文输入直接上屏，不再显示候选提示</string>
     <string name="setting_jian_fan">繁体输入</string>
     <string name="chinese_association">中文联想</string>
+    <string name="chinese_association_summary">关闭后不显示联想词</string>
     <string name="chinese_association_date">中文联想显示时间</string>
     <string name="cn_en_input">中英混输</string>
     <string name="EnglishInput">英文输入</string>
@@ -46,7 +48,7 @@
     <string name="cancel">取消</string>
     <!--键盘设置条目-->
     <string name="skb_item_settings">设置</string>
-    <string name="skb_item_custom">定制工具栏</string>
+    <string name="skb_item_custom">定制候选栏</string>
     <!--布局部分文件提取文本-->
     <string name="paint_thickness">笔画粗细</string>
     <string name="discern_sensitive">识别灵敏度</string>
@@ -67,6 +69,10 @@
     <string name="clipboard_layout_mode_flexbox">紧凑布局</string>
     <string name="clipboard_clear">清空剪贴板</string>
     <string name="clipboard_empty_ltip">无任何内容</string>
+    <string name="clipboard_pin">固定</string>
+    <string name="clipboard_unpin">取消固定</string>
+    <string name="clipboard_edit">编辑</string>
+    <string name="clipboard_edit_hint">编辑剪贴板内容</string>
     <string name="about">关于</string>
     <string name="feedback">吐槽与反馈</string>
     <string name="app_version">应用版本</string>
@@ -239,9 +245,46 @@
     <string name="keyboard_style_mod_samsung">三星</string>
 
     <string name="show_virtual_keyboard_with_external">物理键盘显示软键盘（插拔键盘生效）</string>
+    <string name="external_keyboard_simplify">外接键盘时自动精简界面</string>
+    <string name="external_keyboard_simplify_tips">连接物理或蓝牙键盘时隐藏 PC 键栏，软键盘高度临时压到最低；是否弹出软键盘仍由「物理键盘显示软键盘」决定。</string>
 
     <string name="user_dict_candidate_delete_title">删除用户词</string>
     <string name="user_dict_candidate_delete_message">确定删除“%1$s”吗？删除后该词将不再被自动联想。</string>
     <string name="user_dict_candidate_not_deletable">系统词库中的词无法删除</string>
     <string name="user_dict_candidate_deleted">已删除</string>
+    <string name="pc_modifier_row">PC 键栏</string>
+    <string name="pc_key_bar_manage">编辑按键与短语</string>
+    <string name="skb_menu_manage">工具启动栏</string>
+    <string name="skb_menu_add_item">添加快捷项</string>
+    <string name="skb_menu_no_addable">没有可添加的项</string>
+    <string name="skb_menu_lock_english">锁定英文</string>
+    <string name="skb_menu_prediction">中文联想</string>
+    <string name="skb_menu_prediction_date">联想时间</string>
+    <string name="skb_menu_cn_en_input">中英混输</string>
+    <string name="skb_menu_english_cell">英文补全</string>
+    <string name="skb_menu_auto_space">自动空格</string>
+    <string name="skb_menu_symbol_pair">符号配对</string>
+    <string name="skb_menu_key_balloon">按键气泡</string>
+    <string name="skb_menu_lx17_prefix">17键前缀</string>
+    <string name="skb_menu_double_pinyin_full">双拼全拼</string>
+    <string name="skb_menu_space_cursor">空格移光标</string>
+    <string name="skb_menu_physical_keyboard">物理键盘</string>
+    <string name="skb_menu_hide_icon">隐藏图标</string>
+    <string name="skb_menu_clipboard_record">剪贴板记录</string>
+    <string name="skb_menu_clipboard_hint">剪贴板提示</string>
+    <string name="pc_key_bar_add_phrase">添加短语</string>
+    <string name="pc_key_bar_phrase_hint">输入点击后直接上屏的短语</string>
+    <string name="pc_key_bar_add_key">添加按键</string>
+    <string name="pc_key_bar_more_keys">全部键码…</string>
+    <string name="pc_key_bar_add_combo">添加组合键</string>
+    <string name="pc_key_bar_combo_no_function">不使用功能键（在下方输入字符）</string>
+    <string name="pc_key_bar_combo_hint">输入单个字符，例如 o</string>
+    <string name="pc_key_bar_combo_invalid">请选择一个功能键，或输入单个受支持的字符</string>
+    <string name="pc_key_bar_restore_defaults">恢复默认</string>
+    <string name="pc_key_bar_empty">还没有按键或短语</string>
+    <string name="pc_key_bar_move_up">上移</string>
+    <string name="pc_key_bar_move_down">下移</string>
+    <string name="pc_key_bar_delete">删除</string>
+    <string name="phrase_save_failed">常用语保存失败</string>
+    <string name="phrase_pin_top">置顶</string>
 </resources>

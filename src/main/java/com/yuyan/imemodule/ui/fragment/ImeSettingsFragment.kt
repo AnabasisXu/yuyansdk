@@ -67,6 +67,16 @@ class ImeSettingsFragment : CsPreferenceFragment() {
                     R.id.action_settingsFragment_to_keyboardSettingFragment
                 )
                 addDestinationPreference(
+                    R.string.pc_key_bar_manage,
+                    R.drawable.ic_menu_keyboard,
+                    R.id.action_settingsFragment_to_pcKeyBarFragment
+                )
+                addDestinationPreference(
+                    R.string.skb_menu_manage,
+                    R.drawable.ic_menu_custom,
+                    R.id.action_settingsFragment_to_skbMenuSettingFragment
+                )
+                addDestinationPreference(
                     R.string.clipboard,
                     R.drawable.ic_menu_clipboard,
                     R.id.action_settingsFragment_to_clipboardSettingsFragment

@@ -86,6 +86,12 @@ object InputModeSwitcher {
     const val USER_KEYCODE_PASTE = -22
     const val USER_KEYCODE_MOVE_START = -23
     const val USER_KEYCODE_MOVE_END = -24
+    /** PC 修饰键：Ctrl / Alt / Esc / Tab */
+    const val USER_KEYCODE_CTRL = -25
+    const val USER_KEYCODE_ALT = -26
+    const val USER_KEYCODE_ESC = -27
+    const val USER_KEYCODE_TAB = -28
+    const val USER_KEYCODE_SHIFT = -29
 
 
     /**
@@ -288,6 +294,29 @@ object InputModeSwitcher {
         InputDispatcher.setCharCase(mToggleStates.modifiers)
         lsatClickTime = System.currentTimeMillis()
         (KeyboardManager.instance.currentContainer as? InputBaseContainer)?.updateStates()
+    }
+
+    private var lastShiftTapTime = 0L
+
+    /** 物理 Shift 单击切中英，双击锁定大写；大写状态下再按一次解除 */
+    fun handleShiftTap() {
+        val now = System.currentTimeMillis()
+        if (mToggleStates.modifiers == KeyEvent.META_CAPS_LOCK_ON) {
+            mToggleStates.modifiers = MASK_CASE_LOWER
+            InputDispatcher.setCharCase(mToggleStates.modifiers)
+            (KeyboardManager.instance.currentContainer as? InputBaseContainer)?.updateStates()
+            lastShiftTapTime = 0
+            return
+        }
+        if (now - lastShiftTapTime < 300) {
+            lastShiftTapTime = 0
+            mToggleStates.modifiers = KeyEvent.META_CAPS_LOCK_ON
+            InputDispatcher.setCharCase(mToggleStates.modifiers)
+            (KeyboardManager.instance.currentContainer as? InputBaseContainer)?.updateStates()
+        } else {
+            lastShiftTapTime = now
+            switchModeForUserKey(USER_KEYCODE_LANG)
+        }
     }
 
     val isNumberSkb: Boolean

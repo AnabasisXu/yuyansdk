@@ -8,6 +8,7 @@ import android.view.Gravity
 import android.view.KeyEvent
 import android.widget.LinearLayout
 import android.widget.TextView
+import android.widget.Toast
 import androidx.core.view.setPadding
 import com.yuyan.imemodule.R
 import com.yuyan.imemodule.data.theme.Theme
@@ -28,6 +29,8 @@ class EditPhrasesView(context: Context) : LinearLayout(context){
     private var mEtPhrases: ImeEditText
     private var mEtPhrasesQuickCode:ImeEditText
     private var mEtPhrasesTips:TextView
+    private lateinit var mTipContainer: LinearLayout
+    private var saveHandler: ((String) -> Unit)? = null
     init {
         orientation = VERTICAL
         mEtPhrasesTips = TextView(context).apply {
@@ -46,6 +49,7 @@ class EditPhrasesView(context: Context) : LinearLayout(context){
             textSize = 12f
         }
        val llTipContainer = LinearLayout(context)
+        mTipContainer = llTipContainer
         llTipContainer.add(mEtPhrasesTips, lParams(weight = 0f))
         llTipContainer.add(mEtPhrasesQuickCode, lParams(weight = 1f))
         mEtPhrases = ImeEditText(context).apply {
@@ -90,10 +94,38 @@ class EditPhrasesView(context: Context) : LinearLayout(context){
 
     fun addPhrasesHandle() {
         val content = mEtPhrases.text.toString()
+        val handler = saveHandler
+        saveHandler = null
+        if (handler != null) {
+            handler(content)
+            return
+        }
         if(content.isNotBlank()) {
-            PhraseStore.add(listOf(mEtPhrasesQuickCode.text.toString()), content)
+            var code = mEtPhrasesQuickCode.text.toString().trim()
+            if (code.isEmpty()) {
+                code = content.filter { it.isLetterOrDigit() && it.code < 128 }.lowercase()
+            }
+            if (!PhraseStore.add(listOf(code), content)) {
+                Toast.makeText(context, context.getString(R.string.phrase_save_failed), Toast.LENGTH_SHORT).show()
+            }
             KeyboardManager.instance.switchKeyboard(InputModeSwitcher.skbImeLayout)
         }
+    }
+
+    /** 剪贴板编辑模式：只改纯文本，不显示快速码和常用语提示。 */
+    fun showPlainContent(content: String, onSave: (String) -> Unit) {
+        saveHandler = onSave
+        mTipContainer.visibility = GONE
+        mEtPhrases.setHint(R.string.clipboard_edit_hint)
+        mEtPhrases.setText(content)
+        mEtPhrases.setSelection(content.length)
+    }
+
+    /** 还原常用语编辑模式。 */
+    fun resetPhrasesMode() {
+        saveHandler = null
+        mTipContainer.visibility = VISIBLE
+        mEtPhrases.setHint(R.string.add_phrases_input_hint)
     }
 
     fun setExtraData(entry: PhraseStore.Entry) {

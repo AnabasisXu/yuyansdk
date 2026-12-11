@@ -4,6 +4,7 @@ import android.view.KeyEvent
 import com.yuyan.imemodule.application.CustomConstant
 import com.yuyan.imemodule.application.Launcher
 import com.yuyan.imemodule.prefs.AppPrefs
+import com.yuyan.imemodule.utils.PerfProbe
 import com.yuyan.inputmethod.core.CandidateListItem
 import com.yuyan.inputmethod.core.Rime
 import com.yuyan.inputmethod.util.DoublePinYinUtils
@@ -55,8 +56,10 @@ object RimeEngine {
         val keyCode = event.keyCode
         val keyChar = if(keyCode == KeyEvent.KEYCODE_APOSTROPHE) if(isFinish()) '/'.code else '\''.code
             else event.unicodeChar
+        val t0 = System.nanoTime()
         Rime.processKey(keyChar, event.action)
         updateCandidatesOrCommitText()
+        PerfProbe.rime((System.nanoTime() - t0) / 1_000_000)
     }
 
     fun onDeleteKey() {

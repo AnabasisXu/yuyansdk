@@ -6,6 +6,7 @@ import android.content.res.Configuration
 import android.graphics.Color
 import android.graphics.drawable.BitmapDrawable
 import android.os.Build
+import android.os.SystemClock
 import android.view.KeyEvent
 import android.view.LayoutInflater
 import android.view.MotionEvent
@@ -16,6 +17,7 @@ import android.widget.ImageButton
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.RelativeLayout
+import android.widget.Toast
 import androidx.core.graphics.drawable.toDrawable
 import androidx.core.graphics.scale
 import androidx.core.view.ViewCompat
@@ -25,6 +27,7 @@ import androidx.core.view.get
 import androidx.core.view.postDelayed
 import com.yuyan.imemodule.R
 import com.yuyan.imemodule.application.CustomConstant
+import com.yuyan.imemodule.manager.ModifierLatch
 import com.yuyan.imemodule.callback.CandidateViewListener
 import com.yuyan.imemodule.callback.IKeyboardView
 import com.yuyan.imemodule.callback.IResponseKeyEvent
@@ -45,6 +48,7 @@ import com.yuyan.imemodule.keyboard.target.TextTarget
 import com.yuyan.imemodule.manager.InputModeSwitcher
 import com.yuyan.imemodule.prefs.AppPrefs.Companion.getInstance
 import com.yuyan.imemodule.prefs.InputFeedbacks
+import com.yuyan.imemodule.prefs.PcKeyBarStore
 import com.yuyan.imemodule.prefs.behavior.KeyboardOneHandedMod
 import com.yuyan.imemodule.prefs.behavior.PopupMenuMode
 import com.yuyan.imemodule.prefs.behavior.SkbMenuMode
@@ -55,8 +59,11 @@ import com.yuyan.imemodule.service.UserDictCandidateDeleter
 import com.yuyan.imemodule.singleton.EnvironmentSingleton
 import com.yuyan.imemodule.utils.InputMethodUtil
 import com.yuyan.imemodule.utils.KeyboardLoaderUtil
+import com.yuyan.imemodule.utils.CnPunctuation
+import com.yuyan.imemodule.utils.PerfProbe
 import com.yuyan.imemodule.view.CandidatesBar
 import com.yuyan.imemodule.view.FullDisplayKeyboardBar
+import com.yuyan.imemodule.view.PcKeyBar
 import com.yuyan.imemodule.view.PhraseEditorPanel
 import com.yuyan.imemodule.view.popup.PopupComponent
 import com.yuyan.imemodule.view.preference.ManagedPreference
@@ -75,7 +82,6 @@ import kotlin.math.absoluteValue
 class InputView(context: Context, private val service: ImeService) : IKeyboardView(context), IResponseKeyEvent {
     private val appPrefs = getInstance()
     private val clipboardItemTimeout = appPrefs.clipboard.clipboardItemTimeout.getValue()
-    private var chinesePrediction = true
     private val imeTarget: TextTarget = ImeConnectionTarget(service)
     private var textTarget: TextTarget = imeTarget
     private val phraseEditor: PhraseEditorPanel
@@ -92,6 +98,9 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
     private var mFullDisplayKeyboardBar: FullDisplayKeyboardBar? = null
     var hasSelection = false
     var hasSelectionAll = false
+    // PC 键栏：状态机与上方独立键栏
+    private val modifierLatch = ModifierLatch.shared
+    private var mPcKeyBar: PcKeyBar? = null
     // 记录删除内容
     private val textBeforeCursors = StringQueue(50)
 
@@ -101,6 +110,9 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
         phraseEditor = PhraseEditorPanel(this, mSkbRoot)
         addView(mSkbRoot)
         mSkbCandidatesBarView = mSkbRoot.findViewById(R.id.candidates_bar)
+        mPcKeyBar = mSkbRoot.findViewById<PcKeyBar>(R.id.pc_key_bar).apply {
+            onItemClick = ::onPcKeyBarItemClick
+        }
         mHoderLayoutLeft = mSkbRoot.findViewById(R.id.ll_skb_holder_layout_left)
         mHoderLayoutRight = mSkbRoot.findViewById(R.id.ll_skb_holder_layout_right)
         mInputKeyboardContainer = mSkbRoot.findViewById(R.id.ll_input_keyboard_container)
@@ -114,6 +126,15 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
             })
         }
         initView(context)
+    }
+
+    /** 外接键盘精简模式切换后刷新 PC 键栏，不重建整块键盘 */
+    fun applyExternalKeyboardLayout() {
+        val env = EnvironmentSingleton.instance
+        mPcKeyBar?.apply {
+            visibility = if (appPrefs.keyboardSetting.pcModifierRow.getValue() && !env.externalKeyboardSimplify) VISIBLE else GONE
+            layoutParams = layoutParams.apply { height = env.heightForPcKeyBar }
+        }
     }
 
     override fun onCandidateChanged() {
@@ -148,6 +169,11 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
         mLlKeyboardBottomHolder.removeAllViews()
         mLlKeyboardBottomHolder.layoutParams.width = env.skbWidth
         mInputKeyboardContainer.layoutParams.width = env.inputAreaWidth
+        mPcKeyBar?.apply {
+            visibility = if (keyboardSetting.pcModifierRow.getValue() && !env.externalKeyboardSimplify) VISIBLE else GONE
+            layoutParams = layoutParams.apply { height = env.heightForPcKeyBar }
+            reload()
+        }
         if (env.keyboardModeFloat) {
             val isLand = env.isLandscape
             val internal = appPrefs.internal
@@ -247,6 +273,7 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
             mSkbRoot.background = background
         }
         mSkbCandidatesBarView.updateTheme(keyTextColor)
+        mPcKeyBar?.updateTheme(activeTheme)
         if (::mOnehandHoderLayout.isInitialized) {
             (mOnehandHoderLayout[0] as ImageButton).drawable?.setTint(keyTextColor)
             (mOnehandHoderLayout[1] as ImageButton).drawable?.setTint(keyTextColor)
@@ -322,8 +349,37 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
     }
 
 
+    override fun isKeyEventForIme(keyCode: Int, event: KeyEvent): Boolean {
+        // 组字期间把数字选词、翻页和 Esc 收进输入法；空闲时交给应用
+        if (InputModeSwitcher.isChinese && !DictDecoder.isCandidatesEmpty) {
+            when (keyCode) {
+                KeyEvent.KEYCODE_ESCAPE,
+                KeyEvent.KEYCODE_PAGE_UP, KeyEvent.KEYCODE_PAGE_DOWN,
+                KeyEvent.KEYCODE_MINUS, KeyEvent.KEYCODE_EQUALS,
+                KeyEvent.KEYCODE_NUMPAD_SUBTRACT, KeyEvent.KEYCODE_NUMPAD_ADD,
+                in KeyEvent.KEYCODE_0..KeyEvent.KEYCODE_9,
+                in KeyEvent.KEYCODE_NUMPAD_0..KeyEvent.KEYCODE_NUMPAD_9 -> return true
+            }
+        }
+        return super.isKeyEventForIme(keyCode, event)
+    }
+
     override fun processKeyDown(keyCode: Int, event: KeyEvent): Boolean {
+        if (InputModeSwitcher.isChinese && !DictDecoder.isCandidatesEmpty) {
+            when (keyCode) {
+                KeyEvent.KEYCODE_ESCAPE,
+                KeyEvent.KEYCODE_PAGE_UP, KeyEvent.KEYCODE_PAGE_DOWN,
+                KeyEvent.KEYCODE_MINUS, KeyEvent.KEYCODE_EQUALS,
+                KeyEvent.KEYCODE_NUMPAD_SUBTRACT, KeyEvent.KEYCODE_NUMPAD_ADD,
+                in KeyEvent.KEYCODE_0..KeyEvent.KEYCODE_9,
+                in KeyEvent.KEYCODE_NUMPAD_0..KeyEvent.KEYCODE_NUMPAD_9 -> return true
+            }
+        }
         if (keyCode >= KeyEvent.KEYCODE_A && keyCode <= KeyEvent.KEYCODE_Z) return true
+        if (keyCode == KeyEvent.KEYCODE_LANGUAGE_SWITCH) return true
+        if (keyCode == KeyEvent.KEYCODE_SHIFT_LEFT || keyCode == KeyEvent.KEYCODE_SHIFT_RIGHT) return true
+        // 所有可打印键都在 keyup 里统一处理，避免应用先收到 keydown、输入法再补发一次
+        if (event.isPrintingKey || event.unicodeChar != 0) return true
         when (keyCode) {
             KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT,
             KeyEvent.KEYCODE_APOSTROPHE, KeyEvent.KEYCODE_SPACE,
@@ -333,7 +389,76 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
         return false
     }
 
+    /** 工具启动栏编辑态：复用候选栏右侧打钩键 */
+    fun setCandidatesBarEditMode(enable: Boolean) {
+        mSkbCandidatesBarView.setBarMenuEditMode(enable)
+    }
+
+    /** 键盘切换后把 Ctrl/Alt 标签恢复成未激活状态 */
+    fun resetModifierKeys() {
+        mPcKeyBar?.refreshModifiers()
+    }
+
+    /** 发送不带修饰键的 PC 键，先把中文组字清掉 */
+    private fun sendPcKey(keyCode: Int) {
+        if (!DictDecoder.isCandidatesEmpty && !DictDecoder.isAssociate) resetToIdleState()
+        service.sendCombinationKeyEvents(keyCode)
+    }
+
+    private fun onPcKeyBarItemClick(item: PcKeyBarStore.Item) {
+        when (item.kind) {
+            PcKeyBarStore.Kind.PRESET -> {
+                val code = item.value.toIntOrNull() ?: return
+                when (code) {
+                    InputModeSwitcher.USER_KEYCODE_CTRL -> {
+                        modifierLatch.onTap(ModifierLatch.Modifier.CTRL, SystemClock.uptimeMillis())
+                        mPcKeyBar?.refreshModifiers()
+                    }
+                    InputModeSwitcher.USER_KEYCODE_ALT -> {
+                        modifierLatch.onTap(ModifierLatch.Modifier.ALT, SystemClock.uptimeMillis())
+                        mPcKeyBar?.refreshModifiers()
+                    }
+                    InputModeSwitcher.USER_KEYCODE_SHIFT -> {
+                        modifierLatch.onTap(ModifierLatch.Modifier.SHIFT, SystemClock.uptimeMillis())
+                        mPcKeyBar?.refreshModifiers()
+                    }
+                    InputModeSwitcher.USER_KEYCODE_ESC -> sendPcKey(KeyEvent.KEYCODE_ESCAPE)
+                    InputModeSwitcher.USER_KEYCODE_TAB -> sendPcKey(KeyEvent.KEYCODE_TAB)
+                    else -> sendPcKey(code)
+                }
+            }
+            PcKeyBarStore.Kind.COMBO -> {
+                val combo = PcKeyBarStore.decodeCombo(item.value) ?: return
+                if (!DictDecoder.isCandidatesEmpty && !DictDecoder.isAssociate) resetToIdleState()
+                service.sendCombinationKeyEvents(
+                    combo.keyCode,
+                    alt = combo.alt,
+                    ctrl = combo.ctrl,
+                    shift = combo.shift
+                )
+            }
+            PcKeyBarStore.Kind.PHRASE -> {
+                if (!DictDecoder.isCandidatesEmpty && !DictDecoder.isAssociate) resetToIdleState()
+                commitText(item.value)
+                modifierLatch.reset()
+                mPcKeyBar?.refreshModifiers()
+            }
+        }
+    }
+
     override fun processKeyUp(event: KeyEvent): Boolean {
+        val comboKey = event.keyCode in KeyEvent.KEYCODE_A..KeyEvent.KEYCODE_Z || event.keyCode == KeyEvent.KEYCODE_SPACE
+        if (modifierLatch.anyActive() && comboKey) {
+            val ctrl = modifierLatch.ctrlActive()
+            val alt = modifierLatch.altActive()
+            val shift = modifierLatch.shiftActive()
+            if (!DictDecoder.isCandidatesEmpty && !DictDecoder.isAssociate) resetToIdleState()
+            service.sendCombinationKeyEvents(event.keyCode, alt = alt, ctrl = ctrl, shift = shift)
+            modifierLatch.consume()
+            mPcKeyBar?.refreshModifiers()
+            return true
+        }
+        if ((event.flags and KeyEvent.FLAG_SOFT_KEYBOARD) == 0 && processHardwareCandidateKey(event)) return true
         if(event.isSystem) return processSystemKeys(event)
         else if(isFunctionKey(event.keyCode)){
             processFunctionKey(event)
@@ -346,6 +471,38 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
             InputModeSwitcher.isEnglish || InputModeSwitcher.isChinese -> processInput(event)
             else -> processEnglishKey(event)
         }
+    }
+
+    private fun processHardwareCandidateKey(event: KeyEvent): Boolean {
+        if (!InputModeSwitcher.isChinese || DictDecoder.isCandidatesEmpty) return false
+        when (event.keyCode) {
+            KeyEvent.KEYCODE_ESCAPE -> {
+                resetToIdleState()
+                service.finishComposingText()
+                return true
+            }
+            KeyEvent.KEYCODE_PAGE_UP, KeyEvent.KEYCODE_MINUS, KeyEvent.KEYCODE_NUMPAD_SUBTRACT -> {
+                mSkbCandidatesBarView.pageChange(KeyEvent.KEYCODE_DPAD_UP)
+                return true
+            }
+            KeyEvent.KEYCODE_PAGE_DOWN, KeyEvent.KEYCODE_EQUALS, KeyEvent.KEYCODE_NUMPAD_ADD -> {
+                mSkbCandidatesBarView.pageChange(KeyEvent.KEYCODE_DPAD_DOWN)
+                return true
+            }
+        }
+        val visibleNo = digitVisibleNo(event.keyCode, event.unicodeChar) ?: return false
+        val position = mSkbCandidatesBarView.getVisibleCandPosition(visibleNo)
+        if (position >= 0) chooseAndUpdate(position)
+        return true
+    }
+
+    private fun digitVisibleNo(keyCode: Int, keyChar: Int): Int? = when {
+        keyCode in KeyEvent.KEYCODE_1..KeyEvent.KEYCODE_9 -> keyCode - KeyEvent.KEYCODE_0
+        keyCode in KeyEvent.KEYCODE_NUMPAD_1..KeyEvent.KEYCODE_NUMPAD_9 -> keyCode - KeyEvent.KEYCODE_NUMPAD_0
+        keyCode == KeyEvent.KEYCODE_0 || keyCode == KeyEvent.KEYCODE_NUMPAD_0 -> 10
+        keyChar in '1'.code..'9'.code -> keyChar - '0'.code
+        keyChar == '0'.code -> 10
+        else -> null
     }
 
     private fun processEnglishKey(event: KeyEvent): Boolean {
@@ -386,11 +543,21 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
     private fun processFunctionKey(event: KeyEvent) {
         when (val keyCode = event.keyCode) {
             KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_SPACE -> {
+                if (keyCode == KeyEvent.KEYCODE_SPACE && event.isCtrlPressed) {
+                    InputModeSwitcher.switchModeForUserKey(InputModeSwitcher.USER_KEYCODE_LANG)
+                    resetToIdleState()
+                    Toast.makeText(context, if (InputModeSwitcher.isEnglish) "地铁输入法-英文" else "地铁输入法-拼音", Toast.LENGTH_LONG).show()
+                    return
+                }
                 if (DictDecoder.isCandidatesEmpty || DictDecoder.isAssociate) {
                     sendKeyEvent(keyCode)
                     resetToIdleState()
                 }
                 else chooseAndUpdate()
+            }
+            KeyEvent.KEYCODE_LANGUAGE_SWITCH -> {
+                InputModeSwitcher.switchModeForUserKey(InputModeSwitcher.USER_KEYCODE_LANG)
+                resetToIdleState()
             }
             KeyEvent.KEYCODE_CLEAR -> resetToIdleState()
             KeyEvent.KEYCODE_ENTER -> {
@@ -399,14 +566,54 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
                 resetToIdleState()
             }
             KeyEvent.KEYCODE_SHIFT_LEFT, KeyEvent.KEYCODE_SHIFT_RIGHT -> {
-                if(InputModeSwitcher.isChinese && !InputDispatcher.isFinish) processInput(KeyEvent(0, 0, KeyEvent.ACTION_UP, KeyEvent.KEYCODE_APOSTROPHE, 0, 0, 0, 0, KeyEvent.FLAG_SOFT_KEYBOARD))
-                else InputModeSwitcher.processShiftKey(keyCode)
+                val hardwareShift = (event.flags and KeyEvent.FLAG_SOFT_KEYBOARD) == 0
+                if (hardwareShift) {
+                    if (!DictDecoder.isCandidatesEmpty) {
+                        resetToIdleState()
+                        service.finishComposingText()
+                    }
+                    val wasEnglish = InputModeSwitcher.isEnglish
+                    InputModeSwitcher.handleShiftTap()
+                    if (wasEnglish != InputModeSwitcher.isEnglish) {
+                        Toast.makeText(context, if (InputModeSwitcher.isEnglish) "地铁输入法-英文" else "地铁输入法-拼音", Toast.LENGTH_SHORT).show()
+                    }
+                } else if (InputModeSwitcher.isChinese && !InputDispatcher.isFinish) {
+                    processInput(KeyEvent(0, 0, KeyEvent.ACTION_UP, KeyEvent.KEYCODE_APOSTROPHE, 0, 0, 0, 0, KeyEvent.FLAG_SOFT_KEYBOARD))
+                } else {
+                    InputModeSwitcher.processShiftKey(keyCode)
+                }
             }
         }
     }
 
 
     private fun processUserDefKey(keyCode: Int, label: String) {
+        // PC 修饰键要绕过组字提交逻辑：按 Ctrl 不应该把候选词上屏
+        when (keyCode) {
+            InputModeSwitcher.USER_KEYCODE_CTRL -> {
+                modifierLatch.onTap(ModifierLatch.Modifier.CTRL, SystemClock.uptimeMillis())
+                mPcKeyBar?.refreshModifiers()
+                return
+            }
+            InputModeSwitcher.USER_KEYCODE_ALT -> {
+                modifierLatch.onTap(ModifierLatch.Modifier.ALT, SystemClock.uptimeMillis())
+                mPcKeyBar?.refreshModifiers()
+                return
+            }
+            InputModeSwitcher.USER_KEYCODE_SHIFT -> {
+                modifierLatch.onTap(ModifierLatch.Modifier.SHIFT, SystemClock.uptimeMillis())
+                mPcKeyBar?.refreshModifiers()
+                return
+            }
+            InputModeSwitcher.USER_KEYCODE_ESC -> {
+                sendPcKey(KeyEvent.KEYCODE_ESCAPE)
+                return
+            }
+            InputModeSwitcher.USER_KEYCODE_TAB -> {
+                sendPcKey(KeyEvent.KEYCODE_TAB)
+                return
+            }
+        }
         when {
             keyCode == InputModeSwitcher.USER_KEYCODE_CURSOR_DIRECTION -> {
                 resetToIdleState()
@@ -468,10 +675,16 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
                 }
                 true
             }
-            (Character.isLetterOrDigit(keyChar) && keyCode != KeyEvent.KEYCODE_0) || keyCode == KeyEvent.KEYCODE_APOSTROPHE || keyCode == KeyEvent.KEYCODE_SEMICOLON -> {
+            Character.isLetter(keyChar) || keyCode == KeyEvent.KEYCODE_APOSTROPHE || keyCode == KeyEvent.KEYCODE_SEMICOLON -> {
                 textBeforeCursors.clear()
                 InputDispatcher.inputKeyCode(event)
                 updateCandidate()
+                true
+            }
+            InputModeSwitcher.isChinese && keyChar != 0 && CnPunctuation.convert(keyChar.toChar()) != null -> {
+                if (!DictDecoder.isCandidatesEmpty && !DictDecoder.isAssociate) chooseAndUpdate()
+                commitText(CnPunctuation.convert(keyChar.toChar()).toString())
+                resetToIdleState()
                 true
             }
             keyCode != 0 -> {
@@ -515,9 +728,10 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
             }
         }
         // 候选已结束就立即查联想，不必等选区回报的防抖
-        if (DictDecoder.isCandidatesEmpty && chinesePrediction && InputModeSwitcher.isChinese && !textTarget.isLocalEditor) {
+        if (DictDecoder.isCandidatesEmpty && appPrefs.input.chinesePrediction.getValue() && InputModeSwitcher.isChinese && !textTarget.isLocalEditor) {
             service.requestTextBeforeCursor(10) { runAssociation(it) }
         }
+        PerfProbe.report(context)
     }
 
     private fun updateCandidate() {
@@ -530,7 +744,11 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
         if (InputModeSwitcher.isEnglish) setComposingText(DictDecoder.composingStrForCommit)
     }
 
-    fun updateCandidateBar() = mSkbCandidatesBarView.scheduleShowCandidates()
+    fun updateCandidateBar() {
+        mSkbCandidatesBarView.scheduleShowCandidates()
+        // 中英文切换不一定走键盘重建，这里顺带刷新修饰键的显示与隐藏
+        if (mPcKeyBar?.visibility == VISIBLE) mPcKeyBar?.refreshModifiers()
+    }
 
     private fun resetCandidateWindow() {
         DictDecoder.reset()
@@ -582,6 +800,7 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
         override fun onHeaderBack() {
             when (val container = KeyboardManager.instance.currentContainer) {
                 is SettingsContainer -> {
+                    container.confirmSettingMenuEdit()
                     mSkbCandidatesBarView.setBarMenuEditMode(false)
                     KeyboardManager.instance.switchKeyboard()
                 }
@@ -613,6 +832,17 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
         entry?.let { PhraseStore.remove(it.content) }
         val view = phraseEditor.show(entry)
         textTarget = PhraseEditTarget(view) { exitPhrasesEditor(returnToPhrases = true) }
+        initView(context)
+        view.requestEditorFocus()
+    }
+
+    /** 编辑剪贴板条目：切回打字键盘，输入落到内置编辑器，保存由回调写库。 */
+    fun editClipboardText(content: String, onSave: (String) -> Unit) {
+        InputModeSwitcher.isPhrasesEditing = true
+        resetToIdleState()
+        KeyboardManager.instance.switchKeyboard(InputModeSwitcher.skbImeLayout)
+        val view = phraseEditor.showPlain(content, onSave)
+        textTarget = PhraseEditTarget(view) { exitPhrasesEditor(returnToPhrases = false) }
         initView(context)
         view.requestEditorFocus()
     }
@@ -756,7 +986,7 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
     }
 
     override fun onWindowShown() {
-        chinesePrediction = appPrefs.input.chinesePrediction.getValue()
+        mPcKeyBar?.reload()
         refreshNavbarInsets()
     }
 
@@ -785,7 +1015,7 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
         val height = if (mSkbRoot.height > 0 && rootBottom > location[1]) {
             rootBottom - location[1]
         } else {
-            env.skbHeight + env.heightForCandidatesArea
+            env.skbHeight + env.heightForCandidatesArea + env.heightForPcKeyBar
         }
         return intArrayOf(location[0], location[1], env.inputAreaWidth, height)
     }
@@ -821,7 +1051,7 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
                 cancelAssociation()
                 requestExpressionCandidates(RimeEngine.EXPRESSION_INITIAL_WINDOW)
             }
-            chinesePrediction && InputModeSwitcher.isChinese -> service.requestTextBeforeCursor(10) { textBeforeCursor ->
+            appPrefs.input.chinesePrediction.getValue() && InputModeSwitcher.isChinese -> service.requestTextBeforeCursor(10) { textBeforeCursor ->
                 scheduleAssociation(textBeforeCursor)
             }
             else -> {
@@ -849,7 +1079,7 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
         pendingAssociationText = null
         removeCallbacks(associationTask)
         textBeforeCursor ?: return
-        if (!chinesePrediction || !InputModeSwitcher.isChinese) {
+        if (!appPrefs.input.chinesePrediction.getValue() || !InputModeSwitcher.isChinese) {
             updateCandidateBar()
             return
         }

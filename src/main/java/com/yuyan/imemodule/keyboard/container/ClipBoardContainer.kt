@@ -7,6 +7,7 @@ import android.text.TextUtils
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
+import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.LinearLayoutManager
@@ -27,6 +28,7 @@ import com.yuyan.imemodule.prefs.behavior.SkbMenuMode
 import com.yuyan.imemodule.keyboard.KeyboardManager
 import com.yuyan.imemodule.manager.layout.CustomGridLayoutManager
 import com.yuyan.imemodule.singleton.EnvironmentSingleton.Companion.instance
+import com.yuyan.inputmethod.PhraseOrder
 import com.yuyan.inputmethod.PhraseStore
 import splitties.dimensions.dp
 import splitties.views.textResource
@@ -73,7 +75,9 @@ class ClipBoardContainer(context: Context) : BaseContainer(context) {
             if(itemMode == SkbMenuMode.ClipBoard) {
                 DataBaseKT.instance.clipboardDao().getAll().toMutableList()
             } else {
-                PhraseStore.list().map { line -> Clipboard(line.content) }.toMutableList()
+                val phrases = PhraseStore.list()
+                PhraseOrder.displayedOrder(context, phrases.map { it.content })
+                    .map { content -> Clipboard(content) }.toMutableList()
             }
         val manager =  when (AppPrefs.getInstance().clipboard.clipboardLayoutCompact.getValue()){
             ClipboardLayoutMode.ListView ->  LinearLayoutManager(context, LinearLayoutManager.VERTICAL, false)
@@ -96,39 +100,39 @@ class ClipBoardContainer(context: Context) : BaseContainer(context) {
             this.addView(mTVLable, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
         }
         val adapter = ClipBoardAdapter(context, copyContents)
+        adapter.onItemLongClick = { position ->
+            if (position in copyContents.indices) {
+                if (itemMode == SkbMenuMode.ClipBoard) {
+                    showClipboardItemMenu(copyContents, position)
+                } else if (itemMode == SkbMenuMode.Phrases) {
+                    showPhraseItemMenu(copyContents, position)
+                }
+            }
+        }
         mRVSymbolsView.setAdapter(null)
         mRVSymbolsView.setOnItemClickListener{ _: View?, position: Int ->
-            inputView.responseLongKeyEvent(Pair(PopupMenuMode.Text, copyContents[position].content))
-            if(!CustomConstant.lockClipBoardEnable)KeyboardManager.instance.switchKeyboard()
-        }
-        mRVSymbolsView.setSwipeMenuCreator{ _: SwipeMenu, rightMenu: SwipeMenu, position: Int ->
-            val topItem = SwipeMenuItem(mContext).apply {
-                setImage(if(itemMode == SkbMenuMode.ClipBoard) {
-                    if(copyContents[position].isKeep == 1)R.drawable.ic_baseline_untop_circle_32 else R.drawable.ic_baseline_top_circle_32 }
-                else R.drawable.ic_menu_edit)
-                image.setTint(activeTheme.keyTextColor)
+            if (position in copyContents.indices) {
+                inputView.responseLongKeyEvent(Pair(PopupMenuMode.Text, copyContents[position].content))
+                if(!CustomConstant.lockClipBoardEnable)KeyboardManager.instance.switchKeyboard()
             }
-            rightMenu.addMenuItem(topItem)
-            val deleteItem = SwipeMenuItem(mContext).apply {
-                setImage(R.drawable.ic_menu_delete)
-                image.setTint(activeTheme.keyTextColor)
-            }
-            rightMenu.addMenuItem(deleteItem)
         }
-        mRVSymbolsView.setOnItemMenuClickListener { menuBridge: SwipeMenuBridge, position: Int ->
-            menuBridge.closeMenu()
-            if(itemMode == SkbMenuMode.ClipBoard){
-                if(menuBridge.position == 0) {
-                    val data: Clipboard = copyContents[position]
-                    data.isKeep = 1 - data.isKeep
-                    DataBaseKT.instance.clipboardDao().update(data)
-                    showClipBoardView(SkbMenuMode.ClipBoard)
-                } else if(menuBridge.position == 1){
-                    val data: Clipboard = copyContents.removeAt(position)
-                    DataBaseKT.instance.clipboardDao().deleteByContent(data.content)
-                    mRVSymbolsView.adapter?.notifyItemRemoved(position)
+        if (itemMode != SkbMenuMode.ClipBoard) {
+            mRVSymbolsView.setSwipeMenuCreator{ _: SwipeMenu, rightMenu: SwipeMenu, position: Int ->
+                val topItem = SwipeMenuItem(mContext).apply {
+                    setImage(if(itemMode == SkbMenuMode.ClipBoard) {
+                        if(copyContents[position].isKeep == 1)R.drawable.ic_baseline_untop_circle_32 else R.drawable.ic_baseline_top_circle_32 }
+                    else R.drawable.ic_menu_edit)
+                    image.setTint(activeTheme.keyTextColor)
                 }
-            } else {
+                rightMenu.addMenuItem(topItem)
+                val deleteItem = SwipeMenuItem(mContext).apply {
+                    setImage(R.drawable.ic_menu_delete)
+                    image.setTint(activeTheme.keyTextColor)
+                }
+                rightMenu.addMenuItem(deleteItem)
+            }
+            mRVSymbolsView.setOnItemMenuClickListener { menuBridge: SwipeMenuBridge, position: Int ->
+                menuBridge.closeMenu()
                 val content = copyContents[position].content
                 if(menuBridge.position == 0) {
                     inputView.onSettingsMenuClick(SkbMenuMode.AddPhrases, PhraseStore.list().firstOrNull { it.content == content })
@@ -137,8 +141,145 @@ class ClipBoardContainer(context: Context) : BaseContainer(context) {
                     showClipBoardView(SkbMenuMode.Phrases)
                 }
             }
+        } else {
+            mRVSymbolsView.setSwipeMenuCreator(null)
+            mRVSymbolsView.setOnItemMenuClickListener(null)
         }
         mRVSymbolsView.setAdapter(adapter)
+    }
+
+    private var actionOverlay: View? = null
+
+    private fun dismissActionOverlay() {
+        actionOverlay?.let { removeView(it) }
+        actionOverlay = null
+    }
+
+    /** 长按剪切板条目弹出的操作菜单：固定、编辑、删除。 */
+    private fun showClipboardItemMenu(items: MutableList<Clipboard>, position: Int) {
+        val data = items.getOrNull(position) ?: return
+        val content = data.content
+        dismissActionOverlay()
+        val theme = activeTheme
+        val overlay = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(theme.keyBackgroundColor)
+            isClickable = true
+        }
+        fun addRow(text: String, accent: Boolean = false, action: () -> Unit) {
+            val row = TextView(context).apply {
+                this.text = text
+                textSize = 16f
+                gravity = Gravity.CENTER_VERTICAL
+                setTextColor(if (accent) theme.accentKeyBackgroundColor else theme.keyTextColor)
+                setPadding(dp(20), dp(14), dp(20), dp(14))
+                isClickable = true
+                setOnClickListener { action() }
+            }
+            overlay.addView(row)
+        }
+        addRow(if (data.isKeep == 1) context.getString(R.string.clipboard_unpin) else context.getString(R.string.clipboard_pin)) {
+            data.isKeep = 1 - data.isKeep
+            DataBaseKT.instance.clipboardDao().update(data)
+            dismissActionOverlay()
+            showClipBoardView(SkbMenuMode.ClipBoard)
+        }
+        addRow(context.getString(R.string.clipboard_edit)) {
+            dismissActionOverlay()
+            inputView.editClipboardText(content) { newText -> saveClipboardEdit(content, newText) }
+        }
+        addRow(context.getString(R.string.delete)) {
+            DataBaseKT.instance.clipboardDao().deleteByContent(content)
+            dismissActionOverlay()
+            showClipBoardView(SkbMenuMode.ClipBoard)
+        }
+        addRow(context.getString(R.string.cancel), accent = true) {
+            dismissActionOverlay()
+        }
+        addView(overlay, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
+        actionOverlay = overlay
+    }
+
+    /** 长按常用语条目弹出的操作菜单：编辑、删除、置顶、上移、下移。 */
+    private fun showPhraseItemMenu(items: MutableList<Clipboard>, position: Int) {
+        val data = items.getOrNull(position) ?: return
+        val content = data.content
+        val contents = items.map { it.content }
+        dismissActionOverlay()
+        val theme = activeTheme
+        val overlay = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(theme.keyBackgroundColor)
+            isClickable = true
+        }
+        fun addRow(text: String, accent: Boolean = false, action: () -> Unit) {
+            val row = TextView(context).apply {
+                this.text = text
+                textSize = 16f
+                gravity = Gravity.CENTER_VERTICAL
+                setTextColor(if (accent) theme.accentKeyBackgroundColor else theme.keyTextColor)
+                setPadding(dp(20), dp(14), dp(20), dp(14))
+                isClickable = true
+                setOnClickListener { action() }
+            }
+            overlay.addView(row)
+        }
+        addRow(context.getString(R.string.clipboard_edit)) {
+            dismissActionOverlay()
+            inputView.onSettingsMenuClick(SkbMenuMode.AddPhrases, PhraseStore.list().firstOrNull { it.content == content })
+        }
+        addRow(context.getString(R.string.delete)) {
+            PhraseStore.remove(content)
+            PhraseOrder.remove(context, content)
+            dismissActionOverlay()
+            showClipBoardView(SkbMenuMode.Phrases)
+        }
+        addRow(context.getString(R.string.phrase_pin_top)) {
+            PhraseOrder.moveToTop(context, contents, content)
+            dismissActionOverlay()
+            showClipBoardView(SkbMenuMode.Phrases)
+        }
+        addRow(context.getString(R.string.pc_key_bar_move_up)) {
+            PhraseOrder.moveUp(context, contents, content)
+            dismissActionOverlay()
+            showClipBoardView(SkbMenuMode.Phrases)
+        }
+        addRow(context.getString(R.string.pc_key_bar_move_down)) {
+            PhraseOrder.moveDown(context, contents, content)
+            dismissActionOverlay()
+            showClipBoardView(SkbMenuMode.Phrases)
+        }
+        addRow(context.getString(R.string.cancel), accent = true) {
+            dismissActionOverlay()
+        }
+        addView(overlay, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
+        actionOverlay = overlay
+    }
+
+    /** 编辑保存：删旧插新，保留固定状态；与已有条目重复时合并。 */
+    private fun saveClipboardEdit(oldContent: String, newContent: String) {
+        val dao = DataBaseKT.instance.clipboardDao()
+        if (newContent.isNotBlank() && newContent != oldContent) {
+            val all = dao.getAll()
+            val old = all.firstOrNull { it.content == oldContent }
+            if (old != null) {
+                val duplicated = all.firstOrNull { it.content == newContent }
+                DataBaseKT.instance.runInTransaction {
+                    if (duplicated != null) {
+                        dao.deleteByContent(oldContent)
+                        if (old.isKeep == 1 && duplicated.isKeep == 0) {
+                            duplicated.isKeep = 1
+                            dao.update(duplicated)
+                        }
+                    } else {
+                        dao.deleteByContent(oldContent)
+                        dao.insert(Clipboard(content = newContent, isKeep = old.isKeep, time = System.currentTimeMillis()))
+                    }
+                }
+            }
+        }
+        KeyboardManager.instance.switchKeyboard(KeyboardManager.KeyboardType.ClipBoard)
+        (KeyboardManager.instance.currentContainer as? ClipBoardContainer)?.showClipBoardView(SkbMenuMode.ClipBoard)
     }
 
     private val mHashMapSymbols = HashMap<Int, Int>() //候选词索引列数对应表

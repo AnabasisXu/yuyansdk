@@ -51,6 +51,8 @@ class AppPrefs(private val sharedPreferences: SharedPreferences) {
         val vibrationAmplitude = int("key_press_vibration_amplitude", 0)     //触感强度
 
         val privacyPolicySure = bool("privacy_policy_sure", false) //是否同意隐私政策
+        val pcKeyBarEnabledOnce = bool("pc_key_bar_enabled_once", false) //PC 键栏默认开启是否已执行
+        val predictionOffOnce = bool("prediction_off_once", false) //预测默认关闭是否已执行
     }
 
     inner class Input : ManagedPreferenceCategory(R.string.setting_ime_input, sharedPreferences) {
@@ -86,7 +88,8 @@ class AppPrefs(private val sharedPreferences: SharedPreferences) {
             )
 
         val chinesePrediction = switch(
-            R.string.chinese_association, "chinese_association_enable", true
+            R.string.chinese_association, "chinese_association_enable", true,
+            R.string.chinese_association_summary
         )
 
         val chinesePredictionDate = switch(
@@ -99,7 +102,8 @@ class AppPrefs(private val sharedPreferences: SharedPreferences) {
 
         //输出英文单词:英文补全
         val abcSearchEnglishCell = switch(
-            R.string.search_english_cell, "search_english_cell_enable", true
+            R.string.search_english_cell, "search_english_cell_enable", true,
+            R.string.search_english_cell_summary
         )
 
         val abcSpaceAuto = switch(
@@ -151,6 +155,9 @@ class AppPrefs(private val sharedPreferences: SharedPreferences) {
 
 
         val abcNumberLine = switch(R.string.engish_full_keyboard, "keyboard_abc_number_line_enable", false)
+
+        /** 英文键盘顶部加一排 Ctrl/Alt/Esc/Tab/方向键，给终端类 App 用 */
+        val pcModifierRow = switch(R.string.pc_modifier_row, "pc_modifier_row_enable", false)
 
         val lx17WithLeftPrefix = switch(R.string.lx17_with_left_prefix, "lx17_with_left_prefix_enable", true)
 
@@ -209,6 +216,14 @@ class AppPrefs(private val sharedPreferences: SharedPreferences) {
         )
 
         val showVirtualKeyboardOnPhysicalKeyboard = switch(R.string.show_virtual_keyboard_with_external, "show_virtual_keyboard_with_external", false)
+
+        /** 外接键盘连接时自动进入精简界面：不弹软键盘、隐藏 PC 键栏、临时压低高度 */
+        val externalKeyboardSimplify = switch(
+            R.string.external_keyboard_simplify,
+            "external_keyboard_simplify",
+            true,
+            R.string.external_keyboard_simplify_tips
+        )
     }
 
     inner class Voice : ManagedPreferenceCategory(R.string.setting_ime_input, sharedPreferences) {

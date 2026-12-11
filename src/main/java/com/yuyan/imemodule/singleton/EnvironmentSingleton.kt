@@ -30,6 +30,7 @@ class EnvironmentSingleton private constructor() {
     var holderWidth = 0 // 单手模式下键盘占位区域宽度
         private set
     var heightForCandidatesArea = 0 // 候选词区域的高度
+    var heightForPcKeyBar = 0 // PC 键栏高度
     var heightForcomposing = 0 // 候选词拼音区域的高度
     var heightForCandidates = 0 // 候选词区域的高度
     var heightForFullDisplayBar = 0 // 智能导航栏高度
@@ -43,6 +44,12 @@ class EnvironmentSingleton private constructor() {
     var isLandscape = false //键盘是否横屏
     var keyXMargin = 0 //键盘按键水平间距
     var keyYMargin = 0 //键盘按键垂直间距
+    // 外接键盘精简模式：隐藏 PC 键栏，软键盘高度临时压到最低
+    var externalKeyboardSimplify = false
+    // 是否有外接键盘连接，用于候选词序号显示
+    var externalKeyboardConnected = false
+    // 非空时临时覆盖键盘高度比例，不写入用户设置
+    var keyboardHeightRatioOverride: Float? = null
     // 按键 + 候选词+拼音总高度，值是相对于竖屏宽度，横屏高度。
     private var keyboardHeightRatio = 0f
 
@@ -71,13 +78,17 @@ class EnvironmentSingleton private constructor() {
         if(isLandscape && !keyboardModeFloat){
             inputAreaWidth = mScreenWidth
             skbWidth = (skbWidth * 0.7).toInt()
-            keyboardHeightRatio = AppPrefs.getInstance().internal.keyboardHeightRatioLandscape.getValue()
+            keyboardHeightRatio = keyboardHeightRatioOverride
+                ?: AppPrefs.getInstance().internal.keyboardHeightRatioLandscape.getValue()
         } else {
-            keyboardHeightRatio = AppPrefs.getInstance().internal.keyboardHeightRatio.getValue()
+            keyboardHeightRatio = keyboardHeightRatioOverride
+                ?: AppPrefs.getInstance().internal.keyboardHeightRatio.getValue()
         }
         skbHeight = (screenHeightVertical * keyboardHeightRatio).toInt()
         candidateTextSize = AppPrefs.getInstance().keyboardSetting.candidateTextSize.getValue().toFloat()
         heightForCandidatesArea = DevicesUtils.dip2px(candidateTextSize * 2.1f).coerceIn(DevicesUtils.dip2px(42), DevicesUtils.dip2px(62))
+        heightForPcKeyBar = if (externalKeyboardSimplify) 0
+            else if (AppPrefs.getInstance().keyboardSetting.pcModifierRow.getValue()) DevicesUtils.dip2px(40) else 0
         heightForCandidates = (heightForCandidatesArea * 0.66f).toInt()
         heightForcomposing = heightForCandidatesArea - heightForCandidates
         composingTextSize = candidateTextSize * 0.53f
@@ -93,7 +104,7 @@ class EnvironmentSingleton private constructor() {
         keyTextSmallSize = (skbHeight * 0.04f * keyboardFontSizeRatio).toInt()
         keyXMargin = (prefs.keyXMargin.getValue() / 1000f * skbWidth).toInt()
         keyYMargin = (prefs.keyYMargin.getValue() / 1000f * skbHeight).toInt()
-        inputAreaHeight = skbHeight + heightForCandidatesArea
+        inputAreaHeight = skbHeight + heightForCandidatesArea + heightForPcKeyBar
     }
 
     var keyBoardHeightRatio: Float
@@ -105,6 +116,7 @@ class EnvironmentSingleton private constructor() {
          * 设置键盘高度比例：相对于屏幕宽度
          */
         set(keyBoardHeightRatio) {
+            keyboardHeightRatioOverride = null
             keyboardHeightRatio = keyBoardHeightRatio
             if(isLandscape) AppPrefs.getInstance().internal.keyboardHeightRatioLandscape.setValue(keyBoardHeightRatio)
             else AppPrefs.getInstance().internal.keyboardHeightRatio.setValue(keyBoardHeightRatio)

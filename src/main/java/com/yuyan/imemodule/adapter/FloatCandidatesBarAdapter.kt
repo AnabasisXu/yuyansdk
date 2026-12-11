@@ -54,7 +54,9 @@ class FloatCandidatesBarAdapter(context: Context?) :
     }
 
     private fun bindCandidateAppearance(holder: SymbolHolder, position: Int) {
-        val indexText = "${(position - firstVisiblePosition + 1).coerceAtLeast(1)}. "
+        val visibleNo = position - firstVisiblePosition + 1
+        // 0 键选第 10 个，序号跟按键保持一致
+        val indexText = if (visibleNo == 10) "0. " else "$visibleNo. "
         if (holder.textViewIndex.text.toString() != indexText) {
             holder.textViewIndex.text = indexText
         }

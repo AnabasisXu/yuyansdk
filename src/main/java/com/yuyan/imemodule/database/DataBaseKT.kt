@@ -21,7 +21,7 @@ import com.yuyan.imemodule.prefs.behavior.SkbMenuMode
 import com.yuyan.imemodule.utils.thread.ThreadPoolUtils
 
 //@Database(entities = [SideSymbol::class, Clipboard::class, UsedSymbol::class], version = 1, exportSchema = false)
-@Database(entities = [SideSymbol::class, Clipboard::class, UsedSymbol::class, Phrase::class, SkbFun::class], version = 4, exportSchema = false)
+@Database(entities = [SideSymbol::class, Clipboard::class, UsedSymbol::class, Phrase::class, SkbFun::class], version = 5, exportSchema = false)
 abstract class DataBaseKT : RoomDatabase() {
     abstract fun sideSymbolDao(): SideSymbolDao
     abstract fun clipboardDao(): ClipboardDao
@@ -49,11 +49,21 @@ abstract class DataBaseKT : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                // 工具启动栏新增 PC 键栏两项并置顶，其余条目整体后移
+                db.execSQL("UPDATE skbfun SET position = position + 2 WHERE isKeep = 0")
+                db.execSQL("INSERT INTO skbfun (name, isKeep, position) VALUES ('PcKeyBar', 0, 0)")
+                db.execSQL("INSERT INTO skbfun (name, isKeep, position) VALUES ('PcKeyBarSettings', 0, 1)")
+            }
+        }
+
         val instance = Room.databaseBuilder(Launcher.instance.context, DataBaseKT::class.java, "ime_db")
             .allowMainThreadQueries()
             .addMigrations(MIGRATION_1_2)
             .addMigrations(MIGRATION_2_3)
             .addMigrations(MIGRATION_3_4)
+            .addMigrations(MIGRATION_4_5)
             .addCallback(object :Callback(){
                 override fun onCreate(db: SupportSQLiteDatabase) {
                     super.onCreate(db)
@@ -97,22 +107,24 @@ abstract class DataBaseKT : RoomDatabase() {
                     SkbFun(name = SkbMenuMode.ClipBoard.name, isKeep = 1, position = 0),
                     SkbFun(name = SkbMenuMode.Emojicon.name, isKeep = 1, position = 1),
                     SkbFun(name = SkbMenuMode.TextEdit.name, isKeep = 1, position = 2),
-                    SkbFun(name = SkbMenuMode.Emojicon.name, isKeep = 0, position = 0),
-                    SkbFun(name = SkbMenuMode.SwitchKeyboard.name, isKeep = 0, position = 1),
-                    SkbFun(name = SkbMenuMode.KeyboardHeight.name, isKeep = 0, position = 2),
-                    SkbFun(name = SkbMenuMode.ClipBoard.name, isKeep = 0, position = 3),
-                    SkbFun(name = SkbMenuMode.Phrases.name, isKeep = 0, position = 4),
-                    SkbFun(name = SkbMenuMode.DarkTheme.name, isKeep = 0, position = 5),
-                    SkbFun(name = SkbMenuMode.Feedback.name, isKeep = 0, position = 6),
-                    SkbFun(name = SkbMenuMode.OneHanded.name, isKeep = 0, position = 7),
-                    SkbFun(name = SkbMenuMode.NumberRow.name, isKeep = 0, position = 8),
-                    SkbFun(name = SkbMenuMode.JianFan.name, isKeep = 0, position = 9),
-                    SkbFun(name = SkbMenuMode.Mnemonic.name, isKeep = 0, position = 10),
-                    SkbFun(name = SkbMenuMode.FloatKeyboard.name, isKeep = 0, position = 11),
-                    SkbFun(name = SkbMenuMode.FlowerTypeface.name, isKeep = 0, position = 12),
-                    SkbFun(name = SkbMenuMode.Custom.name, isKeep = 0, position = 13),
-                    SkbFun(name = SkbMenuMode.Settings.name, isKeep = 0, position = 14),
-                    SkbFun(name = SkbMenuMode.TextEdit.name, isKeep = 0, position = 15),
+                    SkbFun(name = SkbMenuMode.PcKeyBar.name, isKeep = 0, position = 0),
+                    SkbFun(name = SkbMenuMode.PcKeyBarSettings.name, isKeep = 0, position = 1),
+                    SkbFun(name = SkbMenuMode.Emojicon.name, isKeep = 0, position = 2),
+                    SkbFun(name = SkbMenuMode.SwitchKeyboard.name, isKeep = 0, position = 3),
+                    SkbFun(name = SkbMenuMode.KeyboardHeight.name, isKeep = 0, position = 4),
+                    SkbFun(name = SkbMenuMode.ClipBoard.name, isKeep = 0, position = 5),
+                    SkbFun(name = SkbMenuMode.Phrases.name, isKeep = 0, position = 6),
+                    SkbFun(name = SkbMenuMode.DarkTheme.name, isKeep = 0, position = 7),
+                    SkbFun(name = SkbMenuMode.Feedback.name, isKeep = 0, position = 8),
+                    SkbFun(name = SkbMenuMode.OneHanded.name, isKeep = 0, position = 9),
+                    SkbFun(name = SkbMenuMode.NumberRow.name, isKeep = 0, position = 10),
+                    SkbFun(name = SkbMenuMode.JianFan.name, isKeep = 0, position = 11),
+                    SkbFun(name = SkbMenuMode.Mnemonic.name, isKeep = 0, position = 12),
+                    SkbFun(name = SkbMenuMode.FloatKeyboard.name, isKeep = 0, position = 13),
+                    SkbFun(name = SkbMenuMode.FlowerTypeface.name, isKeep = 0, position = 14),
+                    SkbFun(name = SkbMenuMode.Custom.name, isKeep = 0, position = 15),
+                    SkbFun(name = SkbMenuMode.Settings.name, isKeep = 0, position = 16),
+                    SkbFun(name = SkbMenuMode.TextEdit.name, isKeep = 0, position = 17),
                 )
                 instance.skbFunDao().insertAll(skbFuns)
                 SkbMenuOrderManager.invalidate()

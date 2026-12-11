@@ -25,7 +25,17 @@ class PhraseEditorPanel(private val container: RelativeLayout, private val ancho
         val view = ensureView()
         isShowing = true
         view.visibility = View.VISIBLE
+        view.resetPhrasesMode()
         if (entry != null) view.setExtraData(entry) else view.clearPhrasesContent()
+        return view
+    }
+
+    /** 剪贴板纯文本编辑，保存走传入回调，不写常用语库。 */
+    fun showPlain(content: String, onSave: (String) -> Unit): EditPhrasesView {
+        val view = ensureView()
+        isShowing = true
+        view.visibility = View.VISIBLE
+        view.showPlainContent(content, onSave)
         return view
     }
 

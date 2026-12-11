@@ -2,6 +2,7 @@ package com.yuyan.imemodule.keyboard
 
 import com.yuyan.imemodule.application.Launcher
 import com.yuyan.imemodule.manager.InputModeSwitcher
+import com.yuyan.imemodule.manager.ModifierLatch
 import com.yuyan.imemodule.keyboard.container.BaseContainer
 import com.yuyan.imemodule.keyboard.container.CandidatesContainer
 import com.yuyan.imemodule.keyboard.container.ClipBoardContainer
@@ -58,6 +59,11 @@ class KeyboardManager {
 
     fun switchKeyboard(keyboardName: KeyboardType, layout: Int = InputModeSwitcher.skbLayout) {
         if (!::mKeyboardRootView.isInitialized) return
+        // 离开英文键盘时清掉修饰键，避免中文模式下字母被判成 Ctrl+X
+        if (keyboardName != KeyboardType.QWERTYABC) {
+            ModifierLatch.shared.reset()
+            if (::mInputView.isInitialized) mInputView.resetModifierKeys()
+        }
         val targetLayout = layout and InputModeSwitcher.MASK_SKB_LAYOUT
         var container = keyboards[keyboardName]
         if (container is T9TextContainer && container.skbLayout != targetLayout) container = null

@@ -29,7 +29,7 @@ object ClipboardHelper : OnPrimaryClipChangedListener {
             item?.takeIf { it.text?.isNotBlank() == true }?.let {
                     val data = it.text.toString().take(20000)
                     DataBaseKT.instance.clipboardDao().insert(Clipboard(content = data))
-                    val num = max(DataBaseKT.instance.clipboardDao().getCount() - AppPrefs.getInstance().clipboard.clipboardHistoryLimit.getValue(), 0)
+                    val num = max(DataBaseKT.instance.clipboardDao().getNonPinnedCount() - AppPrefs.getInstance().clipboard.clipboardHistoryLimit.getValue(), 0)
                     DataBaseKT.instance.clipboardDao().deleteOldest(num)
                     if (AppPrefs.getInstance().clipboard.clipboardSuggestion.getValue()) {
                         onClipCopied?.invoke(data)

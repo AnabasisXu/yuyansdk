@@ -26,4 +26,9 @@ open class InputBaseContainer(context: Context?) : BaseContainer(context!!) {
     fun updateStates() {
         mMajorView!!.updateStates()
     }
+
+    /** 重绘当前键盘，用于修饰键标签等状态变化 */
+    fun refreshKeys() {
+        mMajorView?.invalidateKey()
+    }
 }

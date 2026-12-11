@@ -241,12 +241,20 @@ open class TextKeyboard(context: Context?) : BaseKeyboardView(context){
         } else if (!TextUtils.isEmpty(keyLabel)) { //Label位于中间
             mPaint.color = textColor
             if(keyboardFontBold) mPaint.typeface = Typeface.DEFAULT_BOLD
-            mPaint.textSize =  mNormalKeyTextSize.toFloat()
-            val x = softKey.mLeft + (softKey.width() - mPaint.measureText(keyLabel)) / 2.0f
-            val fontHeight = mFmi.bottom - mFmi.top
-            val y = if(keyLabelSmall.isEmpty()) (softKey.mTop + softKey.mBottom) / 2.0f + fontHeight
-            else  (softKey.mTop + softKey.mBottom) / 2.0f + fontHeight *1.5f
-            canvas.drawText(keyLabel, x, y, mPaint)
+            // 九宫格的纯字母键（ABC/WXYZ 等）按键高放大，汉字功能键保持原字号
+            val isT9Letters = InputModeSwitcher.isChineseT9 && keyLabel.all { it in 'A'..'Z' || it in 'a'..'z' }
+            if (isT9Letters) {
+                mPaint.textSize = (softKey.height() * 0.42f)
+                val x = softKey.mLeft + (softKey.width() - mPaint.measureText(keyLabel)) / 2.0f
+                canvas.drawText(keyLabel, x, softKey.mTop + softKey.height() * 0.78f, mPaint)
+            } else {
+                mPaint.textSize = mNormalKeyTextSize.toFloat()
+                val x = softKey.mLeft + (softKey.width() - mPaint.measureText(keyLabel)) / 2.0f
+                val fontHeight = mFmi.bottom - mFmi.top
+                val y = if(keyLabelSmall.isEmpty()) (softKey.mTop + softKey.mBottom) / 2.0f + fontHeight
+                else  (softKey.mTop + softKey.mBottom) / 2.0f + fontHeight *1.5f
+                canvas.drawText(keyLabel, x, y, mPaint)
+            }
         }
         if (keyboardMnemonic && !TextUtils.isEmpty(keyMnemonic)) {  //助记符位于中下方
             mPaint.color = textColor

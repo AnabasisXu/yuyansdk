@@ -5,6 +5,7 @@ import android.util.AttributeSet
 import android.util.TypedValue
 import android.view.ContextThemeWrapper
 import android.view.Gravity
+import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.ImageView
@@ -119,13 +120,14 @@ class CandidatesBar(context: Context?, attrs: AttributeSet?) : RelativeLayout(co
                         val layoutManager = recyclerView.layoutManager as LinearLayoutManager
                         DictDecoder.activeCandidateBar =
                             layoutManager.findLastVisibleItemPosition()
+                        syncCandidateWindow(notify = true)
                         val itemCount = recyclerView.adapter?.itemCount
                         if (KeyboardManager.instance.currentContainer !is CandidatesContainer && itemCount != null && DictDecoder.activeCandidateBar >= itemCount - 1) {
                             DictDecoder.nextPageCandidates
                         }
+                        }
                     }
-                }
-            })
+                })
             mCandidatesDataContainer.addView(mComposingView)
             mCandidatesDataContainer.addView(candidatesData)
             this.addView(mCandidatesDataContainer, LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
@@ -431,7 +433,15 @@ class CandidatesBar(context: Context?, attrs: AttributeSet?) : RelativeLayout(co
      * 显示候选词
      */
     fun showCandidates() {
-        mComposingView.text = DictDecoder.composingStrForDisplay
+        val composing = DictDecoder.composingStrForDisplay
+        mRightArrowBtn.visibility = if (instance.externalKeyboardConnected) GONE else VISIBLE
+        val composingChanged = mComposingView.text.toString() != composing
+        if (composingChanged) {
+            pageStarts.clear()
+            mCandidatesAdapter.setWindowStart(0)
+            mRVCandidates.scrollToPosition(0)
+        }
+        mComposingView.text = composing
         val container = KeyboardManager.instance.currentContainer
         isMenuSettingActive = container !is InputBaseContainer
         updateMenuSettingIcon()
@@ -465,8 +475,9 @@ class CandidatesBar(context: Context?, attrs: AttributeSet?) : RelativeLayout(co
         }
         activeCandNo = 0
         mCandidatesAdapter.activeCandidates(activeCandNo)
+        if (!composingChanged) syncCandidateWindow(notify = false)
         mCandidatesAdapter.notifyChanged()
-        mCandidatesMenuAdapter.notifyChanged()
+        if (mCandidatesMenuContainer.visibility == VISIBLE) mCandidatesMenuAdapter.notifyChanged()
     }
 
     /**
@@ -480,6 +491,64 @@ class CandidatesBar(context: Context?, attrs: AttributeSet?) : RelativeLayout(co
         mCandidatesAdapter.activeCandidates(activeCandNo)
         mCandidatesAdapter.notifyChanged()
         mCandidatesMenuAdapter.notifyChanged()
+    }
+
+    private val pageStarts = ArrayDeque<Int>()
+
+    /** 当前可见窗口的起始位置，用于 1-9、0 选词 */
+    fun getVisibleCandPosition(visibleNo: Int): Int {
+        if (visibleNo < 1 || DictDecoder.isCandidatesEmpty) return -1
+        val lm = mRVCandidates.layoutManager as? LinearLayoutManager ?: return -1
+        val first = lm.findFirstVisibleItemPosition().let {
+            if (it == RecyclerView.NO_POSITION) 0 else it
+        }
+        val position = first + visibleNo - 1
+        return if (position in 0 until DictDecoder.candidateSize) position else -1
+    }
+
+    /** PageUp/PageDown、-/= 与方向键翻页 */
+    fun pageChange(keyCode: Int) {
+        if (DictDecoder.isCandidatesEmpty) return
+        val lm = mRVCandidates.layoutManager as? LinearLayoutManager ?: return
+        val isNextPage = when (keyCode) {
+            KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_PAGE_DOWN,
+            KeyEvent.KEYCODE_EQUALS, KeyEvent.KEYCODE_NUMPAD_ADD -> true
+            KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_PAGE_UP,
+            KeyEvent.KEYCODE_MINUS, KeyEvent.KEYCODE_NUMPAD_SUBTRACT -> false
+            else -> return
+        }
+        if (!isNextPage) {
+            if (pageStarts.isEmpty()) return
+            lm.scrollToPositionWithOffset(pageStarts.removeLast(), 0)
+            mRVCandidates.post { syncCandidateWindow(notify = true) }
+            return
+        }
+        val first = lm.findFirstVisibleItemPosition()
+        if (first == RecyclerView.NO_POSITION) return
+        val last = lm.findLastCompletelyVisibleItemPosition().let {
+            if (it == RecyclerView.NO_POSITION) first else it
+        }
+        val next = last + 1
+        if (next >= mCandidatesAdapter.itemCount) {
+            if (DictDecoder.nextPageCandidates == 0) return
+            DictDecoder.activeCandidateBar = next
+            pageStarts.addLast(first)
+            mRVCandidates.post {
+                lm.scrollToPositionWithOffset(next, 0)
+                mRVCandidates.post { syncCandidateWindow(notify = true) }
+            }
+            return
+        }
+        pageStarts.addLast(first)
+        lm.scrollToPositionWithOffset(next, 0)
+        mRVCandidates.post { syncCandidateWindow(notify = true) }
+    }
+
+    private fun syncCandidateWindow(notify: Boolean) {
+        val lm = mRVCandidates.layoutManager as? LinearLayoutManager ?: return
+        val first = lm.findFirstVisibleItemPosition()
+        mCandidatesAdapter.setWindowStart(if (first == RecyclerView.NO_POSITION) 0 else first)
+        if (notify && instance.externalKeyboardConnected) mCandidatesAdapter.notifyChanged()
     }
 
     /**
